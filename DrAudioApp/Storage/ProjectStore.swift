@@ -194,4 +194,24 @@ final class ProjectStore: ObservableObject {
     func formattedStorageUsage() -> String {
         ByteCountFormatter.string(fromByteCount: storageUsageBytes, countStyle: .file)
     }
+
+    func listExportedFiles() -> [URL] {
+        guard let files = try? fm.contentsOfDirectory(
+            at: exportsDirectory,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return []
+        }
+        return files.sorted {
+            let d0 = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let d1 = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return d0 > d1
+        }
+    }
+
+    func deleteExportedFile(_ url: URL) {
+        try? fm.removeItem(at: url)
+        recalculateStorage()
+    }
 }

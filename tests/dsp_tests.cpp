@@ -209,6 +209,32 @@ void testCBridgeMidiDrumAndPitchShift() {
     assert(pr.confidence > 0.7f);
     assert(std::abs(pr.frequencyHz - 880.0f) < 25.0f);
     std::cout << "[PASS] CBridge MIDI, DrumPattern & PitchShift (440 Hz +12st -> " << pr.frequencyHz << " Hz)\n";
+
+    // De-Esser, 24-bit WAV, Silence Trimmer
+    FxRack deEssFx(sr);
+    deEssFx.setDeEsser({true, 6000.0f, 0.8f});
+    auto sib = makeSine(7500.0f, sr, 0.2, 0.5f);
+    std::vector<float> sibR = sib;
+    deEssFx.processStereo(sib.data(), sibR.data(), sib.size());
+    assert(rmsOf(sib) < 0.35f);
+
+    StereoBuffer padded;
+    padded.sampleRate = sr;
+    padded.left.assign(24000, 0.0f);
+    padded.right.assign(24000, 0.0f);
+    for (size_t i = 8000; i < 16000; ++i) {
+        padded.left[i] = 0.4f * std::sin(kTwoPi * 440.0f * static_cast<float>(i) / static_cast<float>(sr));
+        padded.right[i] = padded.left[i];
+    }
+    StereoBuffer trimmed = WavIO::trimSilence(padded, -40.0f);
+    assert(trimmed.frameCount() < 12000 && trimmed.frameCount() > 7000);
+    const std::string wav24 = "/tmp/draudio_24bit.wav";
+    assert(WavIO::writeStereo24(wav24, trimmed));
+    StereoBuffer reloaded24;
+    assert(WavIO::readStereo(wav24, reloaded24));
+    assert(reloaded24.frameCount() == trimmed.frameCount());
+    std::remove(wav24.c_str());
+    std::cout << "[PASS] De-Esser, Silence Trimmer & 24-bit WAV\n";
 }
 
 } // namespace

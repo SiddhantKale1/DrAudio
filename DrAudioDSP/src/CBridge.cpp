@@ -38,7 +38,7 @@ void da_autopitch_set_params(
     int32_t enabled
 ) {
     if (!handle) return;
-    AutoPitchParams p;
+    AutoPitchParams p = static_cast<AutoPitch*>(handle)->params();
     p.rootNote = root_note;
     p.scale = static_cast<ScaleType>(scale_type);
     p.retuneSpeedMs = retune_speed_ms;
@@ -46,6 +46,18 @@ void da_autopitch_set_params(
     p.mix = mix;
     p.preset = static_cast<AutoPitchPreset>(preset);
     p.enabled = (enabled != 0);
+    static_cast<AutoPitch*>(handle)->setParams(p);
+}
+
+void da_autopitch_set_advanced(
+    DAAutoPitchHandle handle,
+    float correction_amount,
+    float formant_semitones
+) {
+    if (!handle) return;
+    AutoPitchParams p = static_cast<AutoPitch*>(handle)->params();
+    p.correctionAmount = correction_amount;
+    p.formantSemitones = formant_semitones;
     static_cast<AutoPitch*>(handle)->setParams(p);
 }
 
@@ -106,6 +118,11 @@ void da_fx_rack_set_amp(DAFxRackHandle handle, int32_t enabled, float drive, flo
 void da_fx_rack_set_limiter(DAFxRackHandle handle, int32_t enabled, float ceiling_db) {
     if (!handle) return;
     static_cast<FxRack*>(handle)->setLimiter({enabled != 0, ceiling_db});
+}
+
+void da_fx_rack_set_deesser(DAFxRackHandle handle, int32_t enabled, float freq_hz, float intensity) {
+    if (!handle) return;
+    static_cast<FxRack*>(handle)->setDeEsser({enabled != 0, freq_hz, intensity});
 }
 
 void da_fx_rack_process_stereo(DAFxRackHandle handle, float* left, float* right, size_t count) {
@@ -428,6 +445,29 @@ void da_pitch_shift_stereo(
         out_right[i] = readRing(ringR, dA) * wA + readRing(ringR, dB) * wB;
         writePos = (writePos + 1) % ringSize;
     }
+}
+
+int32_t da_trim_silence_wav(const char* input_wav_path, const char* output_wav_path, float threshold_db) {
+    if (!input_wav_path || !output_wav_path) return 0;
+    StereoBuffer buf;
+    if (!WavIO::readStereo(input_wav_path, buf)) return 0;
+    StereoBuffer trimmed = WavIO::trimSilence(buf, threshold_db);
+    return WavIO::writeStereo16(output_wav_path, trimmed) ? 1 : 0;
+}
+
+int32_t da_write_wav24_stereo(
+    const char* output_wav_path,
+    const float* left,
+    const float* right,
+    size_t frame_count,
+    double sample_rate
+) {
+    if (!output_wav_path || !left || !right || frame_count == 0) return 0;
+    StereoBuffer buf;
+    buf.sampleRate = sample_rate;
+    buf.left.assign(left, left + frame_count);
+    buf.right.assign(right, right + frame_count);
+    return WavIO::writeStereo24(output_wav_path, buf) ? 1 : 0;
 }
 
 } // extern "C"

@@ -156,6 +156,54 @@ bool WavIO::writeStereo16(const std::string& path, const StereoBuffer& buffer) {
     return out.good();
 }
 
+bool WavIO::writeStereo24(const std::string& path, const StereoBuffer& buffer) {
+    std::ofstream out(path, std::ios::binary);
+    if (!out) return false;
+
+    const size_t frames = buffer.frameCount();
+    const uint16_t channels = 2;
+    const uint16_t bitsPerSample = 24;
+    const uint32_t sampleRate = static_cast<uint32_t>(std::max(8000.0, buffer.sampleRate));
+    const uint32_t byteRate = sampleRate * channels * 3;
+    const uint16_t blockAlign = channels * 3;
+    const uint32_t dataSize = static_cast<uint32_t>(frames * blockAlign);
+    const uint32_t riffSize = 36 + dataSize;
+
+    out.write("RIFF", 4);
+    writeU32(out, riffSize);
+    out.write("WAVE", 4);
+
+    out.write("fmt ", 4);
+    writeU32(out, 16);
+    writeU16(out, 1); // PCM
+    writeU16(out, channels);
+    writeU32(out, sampleRate);
+    writeU32(out, byteRate);
+    writeU16(out, blockAlign);
+    writeU16(out, bitsPerSample);
+
+    out.write("data", 4);
+    writeU32(out, dataSize);
+
+    std::vector<uint8_t> bytes(dataSize);
+    for (size_t i = 0; i < frames; ++i) {
+        const float ch[2] = {
+            std::clamp(buffer.left[i], -1.0f, 1.0f),
+            std::clamp(buffer.right[i], -1.0f, 1.0f)
+        };
+        for (int c = 0; c < 2; ++c) {
+            int32_t v = static_cast<int32_t>(std::lrintf(ch[c] * 8388607.0f));
+            v = std::clamp<int32_t>(v, -8388608, 8388607);
+            const size_t off = (i * 2 + c) * 3;
+            bytes[off] = static_cast<uint8_t>(v & 0xFF);
+            bytes[off + 1] = static_cast<uint8_t>((v >> 8) & 0xFF);
+            bytes[off + 2] = static_cast<uint8_t>((v >> 16) & 0xFF);
+        }
+    }
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(dataSize));
+    return out.good();
+}
+
 bool WavIO::writeMono16(const std::string& path, const std::vector<float>& mono, double sampleRate) {
     StereoBuffer b;
     b.sampleRate = sampleRate;
@@ -183,6 +231,30 @@ StereoBuffer WavIO::resampleLinear(const StereoBuffer& input, double targetSampl
         out.left[i] = input.left[idx0] * (1.0f - frac) + input.left[idx1] * frac;
         out.right[i] = input.right[idx0] * (1.0f - frac) + input.right[idx1] * frac;
     }
+    return out;
+}
+
+StereoBuffer WavIO::trimSilence(const StereoBuffer& input, float thresholdDb) {
+    const size_t n = input.frameCount();
+    if (n == 0) return input;
+    const float thresh = dbToGain(thresholdDb);
+    size_t first = 0;
+    while (first < n && std::max(std::abs(input.left[first]), std::abs(input.right[first])) < thresh) {
+        ++first;
+    }
+    if (first == n) return input;
+    size_t last = n - 1;
+    while (last > first && std::max(std::abs(input.left[last]), std::abs(input.right[last])) < thresh) {
+        --last;
+    }
+    const size_t pad = static_cast<size_t>(input.sampleRate * 0.02);
+    first = (first > pad) ? (first - pad) : 0;
+    last = std::min(n - 1, last + pad);
+
+    StereoBuffer out;
+    out.sampleRate = input.sampleRate;
+    out.left.assign(input.left.begin() + first, input.left.begin() + last + 1);
+    out.right.assign(input.right.begin() + first, input.right.begin() + last + 1);
     return out;
 }
 

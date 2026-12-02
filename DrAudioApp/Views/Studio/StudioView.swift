@@ -18,6 +18,7 @@ struct StudioView: View {
     @State private var showPaletteSheet: Bool = false
     @State private var showMasteringSheet: Bool = false
     @State private var showPitchStretchSheet: Bool = false
+    @State private var showTrimFadeMoveSheet: Bool = false
     @State private var showTakesSheet: Bool = false
     @State private var tapTimestamps: [Date] = []
     @State private var timelineZoom: CGFloat = 1.0
@@ -98,7 +99,20 @@ struct StudioView: View {
                     .background(DrAudioTheme.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                 }
+
+                if audioEngine.countdownSecondsRemaining > 0 {
+                    Color.black.opacity(0.65).ignoresSafeArea()
+                    Text("\(audioEngine.countdownSecondsRemaining)")
+                        .font(.system(size: 84, weight: .black, design: .rounded))
+                        .foregroundColor(DrAudioTheme.recordRed)
+                }
             }
+        }
+        .onChange(of: project.tracks) { _, _ in
+            audioEngine.updateLiveTrackMix(project: project)
+        }
+        .onChange(of: audioEngine.masterVolume) { _, _ in
+            audioEngine.updateLiveTrackMix(project: project)
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -131,7 +145,9 @@ struct StudioView: View {
                     Button { showGalleryPickerSheet = true } label: {
                         Label("Import Video Audio (Gallery)", systemImage: "photo.on.rectangle")
                     }
-                    Toggle("Count-In (1 Bar)", isOn: $audioEngine.countInEnabled)
+                    Toggle("Live Headphone Monitor", isOn: $audioEngine.liveMonitoringEnabled)
+                    Toggle("3s Recording Countdown", isOn: $audioEngine.countdown3SecEnabled)
+                    Toggle("1-Bar Count-In", isOn: $audioEngine.countInEnabled)
                     Button {
                         projectStore.saveProject(project)
                     } label: {
@@ -171,6 +187,14 @@ struct StudioView: View {
                let cidx = project.tracks[tidx].audioClips.firstIndex(where: { $0.id == cid }) {
                 pitchAndStretchSheet(trackIndex: tidx, clipIndex: cidx)
                     .presentationDetents([.medium])
+            }
+        }
+        .sheet(isPresented: $showTrimFadeMoveSheet) {
+            if let tidx = selectedTrackIndex,
+               let cid = selectedClipId,
+               let cidx = project.tracks[tidx].audioClips.firstIndex(where: { $0.id == cid }) {
+                trimFadeMoveSheet(trackIndex: tidx, clipIndex: cidx)
+                    .presentationDetents([.medium, .large])
             }
         }
         .sheet(isPresented: $showTakesSheet) {
@@ -626,6 +650,45 @@ struct StudioView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     .overlay(RoundedRectangle(cornerRadius: 16).stroke(DrAudioTheme.border))
                 }
+
+                // Master Bus Strip
+                VStack(spacing: 12) {
+                    Text("MASTER")
+                        .font(.system(size: 11, weight: .black, design: .monospaced))
+                        .foregroundColor(DrAudioTheme.amber)
+
+                    Spacer().frame(height: 64)
+
+                    HStack(spacing: 10) {
+                        PeakMeterBar(level: audioEngine.masterPeakLevel, vertical: true)
+                            .frame(width: 12, height: 150)
+
+                        Slider(value: $audioEngine.masterVolume, in: 0...1.2)
+                            .rotationEffect(.degrees(-90))
+                            .frame(width: 140, height: 40)
+                            .tint(DrAudioTheme.amber)
+                            .frame(width: 40, height: 150)
+                    }
+
+                    Text("\(Int(audioEngine.masterVolume * 100))%")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundColor(DrAudioTheme.amber)
+
+                    Button("Master FX") {
+                        showMasteringSheet = true
+                    }
+                    .font(.caption.bold())
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(DrAudioTheme.amber.opacity(0.2))
+                    .foregroundColor(DrAudioTheme.amber)
+                    .clipShape(Capsule())
+                }
+                .padding(12)
+                .frame(width: 136)
+                .background(DrAudioTheme.surfaceElevated)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(DrAudioTheme.amber.opacity(0.5)))
             }
             .padding()
         }
@@ -650,8 +713,21 @@ struct StudioView: View {
                     projectStore.saveProject(project)
                 }
 
+                clipActionChip("Trim/Move", icon: "slider.horizontal.3") {
+                    showTrimFadeMoveSheet = true
+                }
+
                 clipActionChip("Pitch/Stretch", icon: "tuningfork") {
                     showPitchStretchSheet = true
+                }
+
+                clipActionChip("Trim Silence", icon: "waveform.path.badge.minus") {
+                    let clip = project.tracks[trackIndex].audioClips[clipIndex]
+                    if let trimmed = audioEngine.trimSilence(clip: clip, projectId: project.id, store: projectStore) {
+                        pushUndo()
+                        project.tracks[trackIndex].audioClips[clipIndex] = trimmed
+                        projectStore.saveProject(project)
+                    }
                 }
 
                 clipActionChip("Takes (\(project.tracks[trackIndex].audioClips[clipIndex].takes.count))", icon: "square.stack") {
@@ -811,6 +887,35 @@ struct StudioView: View {
                         .foregroundColor(DrAudioTheme.recordRed)
                 }
 
+                if audioEngine.isRecording {
+                    Button {
+                        if audioEngine.isRecordingPaused {
+                            audioEngine.resumeRecording(project: project, store: projectStore)
+                        } else {
+                            audioEngine.pauseRecording()
+                        }
+                    } label: {
+                        Image(systemName: audioEngine.isRecordingPaused ? "play.circle" : "pause.circle")
+                            .font(.title2)
+                            .frame(minWidth: 40, minHeight: 44)
+                            .foregroundColor(DrAudioTheme.amber)
+                    }
+
+                    Button {
+                        if let idx = selectedTrackIndex {
+                            let track = project.tracks[idx]
+                            Task {
+                                _ = await audioEngine.retakeRecording(project: project, track: track, store: projectStore)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.counterclockwise.circle")
+                            .font(.title2)
+                            .frame(minWidth: 40, minHeight: 44)
+                            .foregroundColor(DrAudioTheme.muteCyan)
+                    }
+                }
+
                 Button {
                     project.loopEnabled.toggle()
                     projectStore.saveProject(project)
@@ -841,6 +946,74 @@ struct StudioView: View {
         }
         .padding(.top, 8)
         .background(DrAudioTheme.surface)
+    }
+
+    private func trimFadeMoveSheet(trackIndex: Int, clipIndex: Int) -> some View {
+        ZStack {
+            DrAudioTheme.canvas.ignoresSafeArea()
+            ScrollView {
+                VStack(spacing: 14) {
+                    Text("Clip Position, Trim & Fades")
+                        .font(.title3.bold())
+                        .foregroundColor(DrAudioTheme.textPrimary)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Start Time")
+                            Spacer()
+                            Text(String(format: "%.2fs", project.tracks[trackIndex].audioClips[clipIndex].startTimeSec))
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundColor(DrAudioTheme.muteCyan)
+                        }
+                        Slider(value: $project.tracks[trackIndex].audioClips[clipIndex].startTimeSec, in: 0...60, step: 0.05)
+                            .tint(DrAudioTheme.muteCyan)
+                    }
+                    .padding().background(DrAudioTheme.surface).clipShape(RoundedRectangle(cornerRadius: 12))
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Clip Gain")
+                            Spacer()
+                            Text(String(format: "%.2fx", project.tracks[trackIndex].audioClips[clipIndex].gain))
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundColor(DrAudioTheme.indigo)
+                        }
+                        Slider(value: $project.tracks[trackIndex].audioClips[clipIndex].gain, in: 0.1...2.0, step: 0.05)
+                            .tint(DrAudioTheme.indigo)
+                    }
+                    .padding().background(DrAudioTheme.surface).clipShape(RoundedRectangle(cornerRadius: 12))
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Duration (Trim End)")
+                            Spacer()
+                            Text(String(format: "%.2fs", project.tracks[trackIndex].audioClips[clipIndex].durationSec))
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundColor(DrAudioTheme.playGreen)
+                        }
+                        Slider(value: $project.tracks[trackIndex].audioClips[clipIndex].durationSec, in: 0.25...60, step: 0.1)
+                            .tint(DrAudioTheme.playGreen)
+                    }
+                    .padding().background(DrAudioTheme.surface).clipShape(RoundedRectangle(cornerRadius: 12))
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Fade In / Out")
+                            Spacer()
+                            Text(String(format: "%.2fs / %.2fs", project.tracks[trackIndex].audioClips[clipIndex].fadeInSec, project.tracks[trackIndex].audioClips[clipIndex].fadeOutSec))
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundColor(DrAudioTheme.amber)
+                        }
+                        Slider(value: $project.tracks[trackIndex].audioClips[clipIndex].fadeInSec, in: 0...2.0, step: 0.02)
+                            .tint(DrAudioTheme.amber)
+                        Slider(value: $project.tracks[trackIndex].audioClips[clipIndex].fadeOutSec, in: 0...2.0, step: 0.02)
+                            .tint(DrAudioTheme.amber)
+                    }
+                    .padding().background(DrAudioTheme.surface).clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .padding()
+            }
+        }
     }
 
     private func pitchAndStretchSheet(trackIndex: Int, clipIndex: Int) -> some View {
@@ -946,7 +1119,14 @@ struct StudioView: View {
         switch sheet {
         case .autoPitch(let id):
             if let idx = project.tracks.firstIndex(where: { $0.id == id }) {
-                AutoPitchEditorView(settings: $project.tracks[idx].autoPitch)
+                AutoPitchEditorView(settings: $project.tracks[idx].autoPitch) { bypass in
+                    audioEngine.previewTrackWithAutoPitchAB(
+                        track: project.tracks[idx],
+                        project: project,
+                        store: projectStore,
+                        bypassAutoPitch: bypass
+                    )
+                }
             }
         case .fxRack(let id):
             if let idx = project.tracks.firstIndex(where: { $0.id == id }) {

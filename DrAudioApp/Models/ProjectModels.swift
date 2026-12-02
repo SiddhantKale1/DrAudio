@@ -67,6 +67,8 @@ struct AutoPitchSettings: Codable, Equatable, Hashable {
     var scale: MusicalScale = .major
     var retuneSpeedMs: Float = 25.0
     var humanize: Float = 0.15
+    var correctionAmount: Float = 1.0
+    var formantSemitones: Float = 0.0
     var mix: Float = 1.0
     var preset: AutoPitchPresetModel = .classic
 }
@@ -83,6 +85,10 @@ struct TrackFXSettings: Codable, Equatable, Hashable {
     var compAttackMs: Float = 10
     var compReleaseMs: Float = 100
     var compMakeupDb: Float = 0
+
+    var deEsserEnabled: Bool = false
+    var deEsserFreqHz: Float = 6500
+    var deEsserIntensity: Float = 0.5
 
     var gateEnabled: Bool = false
     var gateThresholdDb: Float = -45

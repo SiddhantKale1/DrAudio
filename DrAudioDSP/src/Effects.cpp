@@ -114,14 +114,17 @@ void FxRack::setSampleRate(double sampleRate) {
     }
     updateEqFilters();
     updateAmpFilters();
+    updateDeEsserFilters();
 }
 
 void FxRack::reset() {
     eqLowL_.reset(); eqMidL_.reset(); eqHighL_.reset();
     eqLowR_.reset(); eqMidR_.reset(); eqHighR_.reset();
     ampCabL_.reset(); ampCabR_.reset(); ampHpL_.reset(); ampHpR_.reset();
+    deEssHpL_.reset(); deEssHpR_.reset();
     compEnv_ = 0.0f;
     gateEnv_ = 0.0f;
+    deEssEnv_ = 0.0f;
     limiterEnv_ = 1.0f;
     delayIdx_ = 0;
     chorusIdx_ = 0;
@@ -153,6 +156,12 @@ void FxRack::updateAmpFilters() {
     ampCabR_.setLowPass(sampleRate_, cabCutoff, 0.85f);
 }
 
+void FxRack::updateDeEsserFilters() {
+    const float f = std::clamp(deEsser_.frequencyHz, 3500.0f, 10000.0f);
+    deEssHpL_.setHighPass(sampleRate_, f, 0.9f);
+    deEssHpR_.setHighPass(sampleRate_, f, 0.9f);
+}
+
 void FxRack::setEq(const EqParams& p) { eq_ = p; updateEqFilters(); }
 void FxRack::setCompressor(const CompressorParams& p) { comp_ = p; }
 void FxRack::setGate(const GateParams& p) { gate_ = p; }
@@ -161,6 +170,7 @@ void FxRack::setDelay(const DelayParams& p) { delay_ = p; }
 void FxRack::setChorus(const ChorusParams& p) { chorus_ = p; }
 void FxRack::setAmp(const AmpParams& p) { amp_ = p; updateAmpFilters(); }
 void FxRack::setLimiter(const LimiterParams& p) { limiter_ = p; }
+void FxRack::setDeEsser(const DeEsserParams& p) { deEsser_ = p; updateDeEsserFilters(); }
 
 void FxRack::processStereo(float* left, float* right, size_t count) {
     if (!left || !right || count == 0) return;
@@ -229,6 +239,23 @@ void FxRack::processStereo(float* left, float* right, size_t count) {
             const float gain = dbToGain(-gainReductionDb) * makeupGain;
             l *= gain;
             r *= gain;
+        }
+
+        // 4b. De-Esser (dynamic attenuation of harsh high-band sibilance)
+        if (deEsser_.enabled) {
+            const float sibL = deEssHpL_.process(l);
+            const float sibR = deEssHpR_.process(r);
+            const float sibPeak = std::max(std::abs(sibL), std::abs(sibR));
+            deEssEnv_ = (sibPeak > deEssEnv_)
+                ? (0.7f * deEssEnv_ + 0.3f * sibPeak)
+                : (0.995f * deEssEnv_ + 0.005f * sibPeak);
+            const float sibThresh = 0.04f * (1.15f - std::clamp(deEsser_.intensity, 0.0f, 1.0f));
+            if (deEssEnv_ > sibThresh) {
+                const float excess = std::clamp((deEssEnv_ - sibThresh) / std::max(0.01f, sibThresh), 0.0f, 4.0f);
+                const float duck = 1.0f / (1.0f + excess * std::clamp(deEsser_.intensity, 0.0f, 1.0f) * 1.4f);
+                l *= duck;
+                r *= duck;
+            }
         }
 
         // 5. Stereo Chorus

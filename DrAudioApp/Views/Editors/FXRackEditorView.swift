@@ -7,13 +7,14 @@ struct FXRackEditorView: View {
 
     @State private var smartPrompt: String = ""
     @State private var activePresetLabel: String = ""
+    @State private var savedABConfig: TrackFXSettings? = nil
 
     var body: some View {
         ZStack {
             DrAudioTheme.canvas.ignoresSafeArea()
             ScrollView {
                 VStack(spacing: 16) {
-                    // Live Signal Chain Strip
+                    // Signal Chain Overview Strip
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             chainNode("Gate", active: fx.gateEnabled)
@@ -23,6 +24,8 @@ struct FXRackEditorView: View {
                             chainNode("EQ", active: fx.eqEnabled)
                             arrow
                             chainNode("Comp", active: fx.compressorEnabled)
+                            arrow
+                            chainNode("De-Ess", active: fx.deEsserEnabled)
                             arrow
                             chainNode("Chorus", active: fx.chorusEnabled)
                             arrow
@@ -38,9 +41,61 @@ struct FXRackEditorView: View {
                     .background(DrAudioTheme.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
 
+                    // Curated Vocal FX Presets Library
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("VOCAL & CREATIVE FX PRESETS")
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .foregroundColor(DrAudioTheme.textSecondary)
+                            Spacer()
+                            Button("A/B Swap") {
+                                if let saved = savedABConfig {
+                                    savedABConfig = fx
+                                    fx = saved
+                                } else {
+                                    savedABConfig = fx
+                                    fx = TrackFXSettings()
+                                }
+                            }
+                            .font(.caption.bold())
+                            .foregroundColor(DrAudioTheme.muteCyan)
+
+                            Button("Reset") {
+                                fx = TrackFXSettings()
+                                activePresetLabel = "Reset all FX"
+                            }
+                            .font(.caption.bold())
+                            .foregroundColor(DrAudioTheme.amber)
+                        }
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(LocalGenerators.vocalPresets) { preset in
+                                    Button {
+                                        savedABConfig = fx
+                                        fx = preset.fx
+                                        if let ap = preset.autoPitch { autoPitch = ap }
+                                        activePresetLabel = "Preset: \(preset.name) — \(preset.subtitle)"
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(preset.name).font(.caption.bold())
+                                            Text(preset.subtitle).font(.system(size: 9)).opacity(0.75)
+                                        }
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background(DrAudioTheme.panel)
+                                        .foregroundColor(DrAudioTheme.textPrimary)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(DrAudioTheme.border))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Smart Local FX Prompt Generator
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("SMART FX GENERATOR (OFFLINE)")
+                        Text("SMART FX PROMPT BUILDER")
                             .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .foregroundColor(DrAudioTheme.indigo)
                         HStack {
@@ -85,7 +140,15 @@ struct FXRackEditorView: View {
                         .frame(maxWidth: .infinity)
                     }
 
-                    fxCard(title: "Amp & Cab Sim", isOn: $fx.ampEnabled) {
+                    fxCard(title: "De-Esser (Sibilance Control)", isOn: $fx.deEsserEnabled) {
+                        HStack(spacing: 20) {
+                            RotaryKnobView(title: "FREQ Hz", value: $fx.deEsserFreqHz, range: 3500...10000, accent: DrAudioTheme.muteCyan, formatString: "%.0f")
+                            RotaryKnobView(title: "INTENSITY", value: $fx.deEsserIntensity, range: 0...1, accent: DrAudioTheme.indigo, formatString: "%.0f%%", displayMultiplier: 100)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+
+                    fxCard(title: "Amp & Distortion", isOn: $fx.ampEnabled) {
                         HStack(spacing: 18) {
                             RotaryKnobView(title: "DRIVE", value: $fx.ampDrive, range: 0...1, accent: DrAudioTheme.recordRed, formatString: "%.0f%%", displayMultiplier: 100)
                             RotaryKnobView(title: "TONE", value: $fx.ampTone, range: 0...1, accent: DrAudioTheme.amber, formatString: "%.0f%%", displayMultiplier: 100)

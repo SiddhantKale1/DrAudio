@@ -64,12 +64,17 @@ void AutoPitch::processBlockInternal() {
         const float exactMidi = freqToMidi(pr.frequencyHz);
         int targetMidi = PitchDetector::quantizeMidiToScale(exactMidi, params_.rootNote, params_.scale);
 
+        const float corr = std::clamp(params_.correctionAmount, 0.0f, 1.0f);
+        const float formantShift = std::clamp(params_.formantSemitones, -12.0f, 12.0f);
+
         if (params_.preset == AutoPitchPreset::Robot) {
-            // Robotic hard lock
-            targetRatio_ = midiToFreq(static_cast<float>(targetMidi)) / pr.frequencyHz;
+            // Robotic hard lock + optional formant shift
+            const float targetFreq = midiToFreq(static_cast<float>(targetMidi) + formantShift * 0.5f);
+            targetRatio_ = targetFreq / pr.frequencyHz;
         } else {
             const float diffSemitones = static_cast<float>(targetMidi) - exactMidi;
-            const float correctedSemitones = diffSemitones * (1.0f - std::clamp(params_.humanize * 0.45f, 0.0f, 0.45f));
+            const float humanizeScale = 1.0f - std::clamp(params_.humanize * 0.45f, 0.0f, 0.45f);
+            const float correctedSemitones = diffSemitones * humanizeScale * corr + formantShift * 0.35f;
             targetRatio_ = std::pow(2.0f, correctedSemitones / 12.0f);
         }
         targetRatio_ = std::clamp(targetRatio_, 0.5f, 2.0f);

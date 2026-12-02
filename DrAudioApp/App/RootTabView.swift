@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RootTabView: View {
+    @EnvironmentObject var projectStore: ProjectStore
     @State private var selectedTab: Int = 0
     @State private var activeProject: StudioProject? = nil
 
@@ -11,7 +12,7 @@ struct RootTabView: View {
                     activeProject = project
                 })
                 .tabItem {
-                    Label("Projects", systemImage: "music.note.list")
+                    Label("Home", systemImage: "house.fill")
                 }
                 .tag(0)
 
@@ -23,13 +24,29 @@ struct RootTabView: View {
                 }
                 .tag(1)
 
+                AutoTuneStandaloneTab(onOpenProject: { project in
+                    activeProject = project
+                })
+                .tabItem {
+                    Label("AutoTune", systemImage: "waveform.and.mic")
+                }
+                .tag(2)
+
                 ToolsHubView(onOpenProject: { project in
                     activeProject = project
                 })
                 .tabItem {
                     Label("Tools", systemImage: "slider.horizontal.3")
                 }
-                .tag(2)
+                .tag(3)
+
+                MyExportsProjectsView(onOpenProject: { project in
+                    activeProject = project
+                })
+                .tabItem {
+                    Label("My Projects", systemImage: "folder.fill")
+                }
+                .tag(4)
             }
             .tint(DrAudioTheme.indigo)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

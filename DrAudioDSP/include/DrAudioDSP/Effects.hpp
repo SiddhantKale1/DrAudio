@@ -76,6 +76,12 @@ struct LimiterParams {
     float ceilingDb = -0.3f;
 };
 
+struct DeEsserParams {
+    bool enabled = false;
+    float frequencyHz = 6500.0f;
+    float intensity = 0.5f; // 0..1
+};
+
 class FxRack {
 public:
     explicit FxRack(double sampleRate = 48000.0);
@@ -91,12 +97,14 @@ public:
     void setChorus(const ChorusParams& p);
     void setAmp(const AmpParams& p);
     void setLimiter(const LimiterParams& p);
+    void setDeEsser(const DeEsserParams& p);
 
     void processStereo(float* left, float* right, size_t count);
 
 private:
     void updateEqFilters();
     void updateAmpFilters();
+    void updateDeEsserFilters();
 
     double sampleRate_ = 48000.0;
 
@@ -108,13 +116,16 @@ private:
     ChorusParams chorus_;
     AmpParams amp_;
     LimiterParams limiter_;
+    DeEsserParams deEsser_;
 
     BiquadFilter eqLowL_, eqMidL_, eqHighL_;
     BiquadFilter eqLowR_, eqMidR_, eqHighR_;
     BiquadFilter ampCabL_, ampCabR_, ampHpL_, ampHpR_;
+    BiquadFilter deEssHpL_, deEssHpR_;
 
     float compEnv_ = 0.0f;
     float gateEnv_ = 0.0f;
+    float deEssEnv_ = 0.0f;
     float limiterEnv_ = 1.0f;
 
     // Delay buffers

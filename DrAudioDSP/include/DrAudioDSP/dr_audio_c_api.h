@@ -67,6 +67,11 @@ void da_autopitch_set_params(
     int32_t preset,          /* DAAutoPitchPreset */
     int32_t enabled
 );
+void da_autopitch_set_advanced(
+    DAAutoPitchHandle handle,
+    float correction_amount, /* 0..1 */
+    float formant_semitones  /* -12..+12 */
+);
 void da_autopitch_process(DAAutoPitchHandle handle, const float* input, float* output, size_t count);
 DAPitchResult da_autopitch_last_pitch(DAAutoPitchHandle handle);
 
@@ -82,6 +87,7 @@ void da_fx_rack_set_delay(DAFxRackHandle handle, int32_t enabled, float delay_ms
 void da_fx_rack_set_chorus(DAFxRackHandle handle, int32_t enabled, float rate_hz, float depth, float wet);
 void da_fx_rack_set_amp(DAFxRackHandle handle, int32_t enabled, float drive, float tone, float level);
 void da_fx_rack_set_limiter(DAFxRackHandle handle, int32_t enabled, float ceiling_db);
+void da_fx_rack_set_deesser(DAFxRackHandle handle, int32_t enabled, float freq_hz, float intensity);
 void da_fx_rack_process_stereo(DAFxRackHandle handle, float* left, float* right, size_t count);
 
 /* Polyphonic Synth */
@@ -178,6 +184,20 @@ void da_pitch_shift_stereo(
     size_t frame_count,
     double sample_rate,
     float semitones
+);
+
+int32_t da_trim_silence_wav(
+    const char* input_wav_path,
+    const char* output_wav_path,
+    float threshold_db
+);
+
+int32_t da_write_wav24_stereo(
+    const char* output_wav_path,
+    const float* left,
+    const float* right,
+    size_t frame_count,
+    double sample_rate
 );
 
 #ifdef __cplusplus

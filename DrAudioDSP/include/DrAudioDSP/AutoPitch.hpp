@@ -9,9 +9,11 @@ namespace draudio {
 struct AutoPitchParams {
     int rootNote = 0; // 0 = C .. 11 = B
     ScaleType scale = ScaleType::Major;
-    float retuneSpeedMs = 25.0f; // 0 = hard tune, 200 = gentle
-    float humanize = 0.15f;      // 0..1
-    float mix = 1.0f;            // 0..1
+    float retuneSpeedMs = 25.0f;    // 0 = hard tune, 200 = gentle
+    float humanize = 0.15f;         // 0..1
+    float correctionAmount = 1.0f;  // 0..1
+    float formantSemitones = 0.0f;  // -12..+12
+    float mix = 1.0f;               // 0..1
     AutoPitchPreset preset = AutoPitchPreset::Classic;
     bool enabled = true;
 };

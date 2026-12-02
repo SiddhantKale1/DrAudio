@@ -2,7 +2,10 @@ import SwiftUI
 
 struct AutoPitchEditorView: View {
     @Binding var settings: AutoPitchSettings
+    var onPreviewAB: ((Bool) -> Void)? = nil
     @Environment(\.dismiss) var dismiss
+
+    @State private var abBypass: Bool = false
 
     private let noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
@@ -22,7 +25,7 @@ struct AutoPitchEditorView: View {
         ZStack {
             DrAudioTheme.canvas.ignoresSafeArea()
             ScrollView {
-                VStack(spacing: 18) {
+                VStack(spacing: 16) {
                     Toggle("Enable AutoPitch", isOn: $settings.enabled)
                         .font(.headline)
                         .padding()
@@ -30,6 +33,34 @@ struct AutoPitchEditorView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                         .overlay(RoundedRectangle(cornerRadius: 14).stroke(settings.enabled ? DrAudioTheme.indigo : DrAudioTheme.border))
                         .tint(DrAudioTheme.indigo)
+
+                    if let onPreviewAB {
+                        HStack(spacing: 10) {
+                            Button {
+                                onPreviewAB(abBypass)
+                            } label: {
+                                Label(abBypass ? "Preview Original (Bypassed)" : "Preview Tuned Vocal", systemImage: "play.fill")
+                                    .font(.subheadline.bold())
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(DrAudioTheme.playGreen)
+                                    .foregroundColor(.black)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                            }
+
+                            Button {
+                                abBypass.toggle()
+                                onPreviewAB(abBypass)
+                            } label: {
+                                Text(abBypass ? "A/B: DRY" : "A/B: TUNED")
+                                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                    .padding(.horizontal, 14)
+                                    .frame(minHeight: 44)
+                                    .background(abBypass ? DrAudioTheme.amber : DrAudioTheme.indigo)
+                                    .foregroundColor(.black)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                            }
+                        }
+                    }
 
                     // Circular Interactive Note Wheel
                     ZStack {
@@ -43,7 +74,7 @@ struct AutoPitchEditorView: View {
                                 .foregroundColor(DrAudioTheme.textPrimary)
                             Text(settings.scale.rawValue.uppercased())
                                 .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundColor(DrAudioTheme.playGreen)
+                                .foregroundColor(DrAudioTheme.muteCyan)
                         }
 
                         ForEach(0..<12, id: \.self) { idx in
@@ -58,8 +89,8 @@ struct AutoPitchEditorView: View {
                                 Text(noteNames[idx])
                                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                                     .frame(width: 34, height: 34)
-                                    .background(isRoot ? DrAudioTheme.indigo : (active ? DrAudioTheme.playGreen.opacity(0.25) : DrAudioTheme.panel))
-                                    .foregroundColor(isRoot ? .white : (active ? DrAudioTheme.playGreen : DrAudioTheme.textSecondary))
+                                    .background(isRoot ? DrAudioTheme.indigo : (active ? DrAudioTheme.muteCyan.opacity(0.22) : DrAudioTheme.panel))
+                                    .foregroundColor(isRoot ? .black : (active ? DrAudioTheme.muteCyan : DrAudioTheme.textSecondary))
                                     .clipShape(Circle())
                                     .overlay(Circle().stroke(isRoot ? Color.white : DrAudioTheme.border, lineWidth: isRoot ? 1.5 : 0.5))
                             }
@@ -72,64 +103,45 @@ struct AutoPitchEditorView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16))
 
                     // Presets
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("VOCAL STYLE PRESETS")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
-                            .foregroundColor(DrAudioTheme.textSecondary)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(AutoPitchPresetModel.allCases) { preset in
-                                    Button {
-                                        settings.preset = preset
-                                        settings.enabled = true
-                                        if preset == .modernRap || preset == .robot {
-                                            settings.retuneSpeedMs = 6
-                                        }
-                                    } label: {
-                                        Text(preset.rawValue)
-                                            .font(.subheadline.bold())
-                                            .padding(.horizontal, 16)
-                                            .frame(minHeight: 42)
-                                            .background(settings.preset == preset ? DrAudioTheme.indigo : DrAudioTheme.panel)
-                                            .foregroundColor(.white)
-                                            .clipShape(Capsule())
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(AutoPitchPresetModel.allCases) { preset in
+                                Button {
+                                    settings.preset = preset
+                                    settings.enabled = true
+                                    if preset == .modernRap || preset == .robot {
+                                        settings.retuneSpeedMs = 6
+                                        settings.correctionAmount = 1.0
                                     }
+                                } label: {
+                                    Text(preset.rawValue)
+                                        .font(.subheadline.bold())
+                                        .padding(.horizontal, 16)
+                                        .frame(minHeight: 40)
+                                        .background(settings.preset == preset ? DrAudioTheme.indigo : DrAudioTheme.panel)
+                                        .foregroundColor(settings.preset == preset ? .black : .white)
+                                        .clipShape(Capsule())
                                 }
                             }
                         }
                     }
 
-                    // Scale Selector
                     Picker("Scale", selection: $settings.scale) {
                         ForEach(MusicalScale.allCases) { s in Text(s.rawValue).tag(s) }
                     }
                     .pickerStyle(.segmented)
 
-                    // Rotary Knobs
-                    HStack(spacing: 18) {
-                        RotaryKnobView(
-                            title: "RETUNE (ms)",
-                            value: $settings.retuneSpeedMs,
-                            range: 0...200,
-                            accent: DrAudioTheme.indigo,
-                            formatString: "%.0f"
-                        )
-                        RotaryKnobView(
-                            title: "HUMANIZE",
-                            value: $settings.humanize,
-                            range: 0...1,
-                            accent: DrAudioTheme.amber,
-                            formatString: "%.0f%%",
-                            displayMultiplier: 100
-                        )
-                        RotaryKnobView(
-                            title: "WET MIX",
-                            value: $settings.mix,
-                            range: 0...1,
-                            accent: DrAudioTheme.playGreen,
-                            formatString: "%.0f%%",
-                            displayMultiplier: 100
-                        )
+                    // 5 Rotary Knobs: Retune, Correction, Humanize, Formant, Wet/Dry
+                    VStack(spacing: 14) {
+                        HStack(spacing: 18) {
+                            RotaryKnobView(title: "RETUNE (ms)", value: $settings.retuneSpeedMs, range: 0...200, accent: DrAudioTheme.indigo, formatString: "%.0f")
+                            RotaryKnobView(title: "CORRECTION", value: $settings.correctionAmount, range: 0...1, accent: DrAudioTheme.muteCyan, formatString: "%.0f%%", displayMultiplier: 100)
+                            RotaryKnobView(title: "HUMANIZE", value: $settings.humanize, range: 0...1, accent: DrAudioTheme.amber, formatString: "%.0f%%", displayMultiplier: 100)
+                        }
+                        HStack(spacing: 24) {
+                            RotaryKnobView(title: "FORMANT st", value: $settings.formantSemitones, range: -12...12, accent: DrAudioTheme.amber, formatString: "%+.0f")
+                            RotaryKnobView(title: "WET / DRY", value: $settings.mix, range: 0...1, accent: DrAudioTheme.playGreen, formatString: "%.0f%%", displayMultiplier: 100)
+                        }
                     }
                     .frame(maxWidth: .infinity)
                     .padding()

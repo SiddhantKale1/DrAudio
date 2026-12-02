@@ -1,30 +1,31 @@
 import SwiftUI
 
 enum DrAudioTheme {
-    static let canvas = Color(hex: "080A10")
-    static let surface = Color(hex: "111522")
-    static let surfaceElevated = Color(hex: "181E30")
-    static let panel = Color(hex: "1E263D")
-    static let border = Color(hex: "2A3352")
-    static let textPrimary = Color(hex: "F8FAFC")
-    static let textSecondary = Color(hex: "94A3B8")
+    // Minimal dark studio design system
+    static let canvas = Color(hex: "101116")
+    static let surface = Color(hex: "1B1C24")
+    static let surfaceElevated = Color(hex: "232530")
+    static let panel = Color(hex: "252734")
+    static let border = Color(hex: "2E3140")
+    static let textPrimary = Color(hex: "F4F4F5")
+    static let textSecondary = Color(hex: "A1A1AA")
 
-    static let recordRed = Color(hex: "FF3B5C")
-    static let playGreen = Color(hex: "10E58A")
-    static let indigo = Color(hex: "6D5DF6")
+    static let indigo = Color(hex: "A78BFA")      // Electric purple primary accent
+    static let muteCyan = Color(hex: "67E8F9")    // Cyan secondary accent
+    static let playGreen = Color(hex: "22C55E")
+    static let recordRed = Color(hex: "EF4444")
     static let amber = Color(hex: "F59E0B")
     static let soloYellow = Color(hex: "FACC15")
-    static let muteCyan = Color(hex: "38BDF8")
 
     static let heroGradient = LinearGradient(
-        colors: [Color(hex: "2B1E5C"), Color(hex: "141B33")],
+        colors: [Color(hex: "1B1C24"), Color(hex: "171821")],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
 
     static let trackColors: [String] = [
-        "FF3B5C", "F59E0B", "10E58A", "38BDF8",
-        "6D5DF6", "A855F7", "EC4899", "84CC16"
+        "A78BFA", "67E8F9", "22C55E", "F59E0B",
+        "EF4444", "F472B6", "38BDF8", "A3E635"
     ]
 }
 
