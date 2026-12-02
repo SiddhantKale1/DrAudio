@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import UniformTypeIdentifiers
 
 struct SamplerEditorView: View {
@@ -9,13 +10,14 @@ struct SamplerEditorView: View {
     @Environment(\.dismiss) var dismiss
 
     @State private var showImporter: Bool = false
+    @State private var pickedGalleryItem: PhotosPickerItem? = nil
+    @State private var isImporting: Bool = false
 
     var body: some View {
         ZStack {
             DrAudioTheme.canvas.ignoresSafeArea()
             ScrollView {
                 VStack(spacing: 16) {
-                    // Waveform Header
                     VStack(spacing: 12) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 12)
@@ -29,12 +31,18 @@ struct SamplerEditorView: View {
                             .font(.headline)
                             .foregroundColor(DrAudioTheme.textPrimary)
 
-                        HStack(spacing: 12) {
-                            Button("Load Sample") {
+                        HStack(spacing: 10) {
+                            Button("Files") {
                                 showImporter = true
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(DrAudioTheme.indigo)
+
+                            PhotosPicker(selection: $pickedGalleryItem, matching: .videos, photoLibrary: .shared()) {
+                                Text("Gallery")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(DrAudioTheme.muteCyan)
 
                             if let rel = sampler.relativeSamplePath {
                                 Button("Play Full") {
@@ -50,6 +58,10 @@ struct SamplerEditorView: View {
                                 .buttonStyle(.bordered)
                                 .tint(DrAudioTheme.playGreen)
                             }
+                        }
+
+                        if isImporting {
+                            ProgressView("Converting audio...").tint(DrAudioTheme.playGreen)
                         }
                     }
                     .padding()
@@ -83,7 +95,6 @@ struct SamplerEditorView: View {
                     .background(DrAudioTheme.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
 
-                    // Interactive 16-Pad Slice / Pitch Trigger Grid
                     if sampler.slice16Mode {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                             ForEach(0..<16, id: \.self) { pad in
@@ -122,14 +133,34 @@ struct SamplerEditorView: View {
         .navigationTitle("Sampler")
         .fileImporter(
             isPresented: $showImporter,
-            allowedContentTypes: [.audio, .wav, .mp3, .mpeg4Audio],
+            allowedContentTypes: MediaImportService.allowedImportTypes,
             allowsMultipleSelection: false
         ) { result in
-            if case .success(let urls) = result, let src = urls.first,
-               let copied = projectStore.importAudioFile(into: projectId, from: src) {
-                sampler.sampleName = src.deletingPathExtension().lastPathComponent
-                sampler.relativeSamplePath = "audio/\(copied.lastPathComponent)"
-                sampler.slice16Mode = true
+            if case .success(let urls) = result, let src = urls.first {
+                Task {
+                    isImporting = true
+                    let audioDir = projectStore.projectAudioFolder(for: projectId)
+                    if let res = await MediaImportService.convertToStudioWav(sourceURL: src, destinationDirectory: audioDir) {
+                        sampler.sampleName = res.displayName
+                        sampler.relativeSamplePath = "audio/\(res.wavURL.lastPathComponent)"
+                        sampler.slice16Mode = true
+                    }
+                    isImporting = false
+                }
+            }
+        }
+        .onChange(of: pickedGalleryItem) { _, item in
+            guard let item else { return }
+            Task {
+                isImporting = true
+                let audioDir = projectStore.projectAudioFolder(for: projectId)
+                if let res = await MediaImportService.importFromPhotosPicker(item, destinationDirectory: audioDir) {
+                    sampler.sampleName = res.displayName
+                    sampler.relativeSamplePath = "audio/\(res.wavURL.lastPathComponent)"
+                    sampler.slice16Mode = true
+                }
+                pickedGalleryItem = nil
+                isImporting = false
             }
         }
         .toolbar {

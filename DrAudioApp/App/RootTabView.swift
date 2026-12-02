@@ -32,10 +32,12 @@ struct RootTabView: View {
                 .tag(2)
             }
             .tint(DrAudioTheme.indigo)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .navigationDestination(item: $activeProject) { project in
                 StudioView(project: project)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DrAudioTheme.canvas.ignoresSafeArea())
     }
 }

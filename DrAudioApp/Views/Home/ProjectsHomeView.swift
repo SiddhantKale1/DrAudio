@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 struct ProjectsHomeView: View {
     @EnvironmentObject var projectStore: ProjectStore
@@ -8,6 +9,10 @@ struct ProjectsHomeView: View {
     @State private var showNewSheet: Bool = false
     @State private var showSongStarter: Bool = false
     @State private var showSplitter: Bool = false
+    @State private var showFilesImporter: Bool = false
+    @State private var pickedGalleryItem: PhotosPickerItem? = nil
+    @State private var isImportingMedia: Bool = false
+    @State private var importError: String? = nil
     @State private var renameTarget: StudioProject? = nil
     @State private var renameDraft: String = ""
 
@@ -59,15 +64,15 @@ struct ProjectsHomeView: View {
                         }
                     }
 
-                    // Quick Launch Hero Strip (BandLab-style Create Hub, 100% Local)
+                    // Quick Launch Hero Strip
                     VStack(alignment: .leading, spacing: 12) {
                         Text("QUICK STUDIO LAUNCH")
                             .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .foregroundColor(DrAudioTheme.textSecondary)
 
-                        HStack(spacing: 10) {
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                             quickTile(
-                                title: "Record",
+                                title: "Record Vocal",
                                 subtitle: "AutoPitch + FX",
                                 icon: "mic.fill",
                                 accent: DrAudioTheme.recordRed
@@ -80,6 +85,39 @@ struct ProjectsHomeView: View {
                             }
 
                             quickTile(
+                                title: "Import Files",
+                                subtitle: "Audio or Video",
+                                icon: "folder.badge.plus",
+                                accent: DrAudioTheme.muteCyan
+                            ) {
+                                showFilesImporter = true
+                            }
+
+                            PhotosPicker(selection: $pickedGalleryItem, matching: .videos, photoLibrary: .shared()) {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Image(systemName: "photo.on.rectangle")
+                                        .font(.system(size: 18, weight: .bold))
+                                        .foregroundColor(DrAudioTheme.playGreen)
+                                        .frame(width: 34, height: 34)
+                                        .background(DrAudioTheme.playGreen.opacity(0.18))
+                                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                                    Text("Import Gallery")
+                                        .font(.system(size: 13, weight: .bold))
+                                        .foregroundColor(DrAudioTheme.textPrimary)
+                                        .lineLimit(1)
+                                    Text("Extract Video Audio")
+                                        .font(.system(size: 10))
+                                        .foregroundColor(DrAudioTheme.textSecondary)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 92, alignment: .leading)
+                                .padding(10)
+                                .background(DrAudioTheme.surface.opacity(0.88))
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(DrAudioTheme.border))
+                            }
+
+                            quickTile(
                                 title: "SongStarter",
                                 subtitle: "4-Track Beat",
                                 icon: "sparkles",
@@ -87,15 +125,26 @@ struct ProjectsHomeView: View {
                             ) {
                                 showSongStarter = true
                             }
+                        }
 
-                            quickTile(
-                                title: "Splitter",
-                                subtitle: "4 Stems AI/DSP",
-                                icon: "scissors",
-                                accent: DrAudioTheme.amber
-                            ) {
-                                showSplitter = true
+                        Button {
+                            showSplitter = true
+                        } label: {
+                            HStack {
+                                Image(systemName: "scissors")
+                                    .foregroundColor(DrAudioTheme.amber)
+                                Text("Stem Splitter — Separate Vocals, Drums, Bass & Other")
+                                    .font(.caption.bold())
+                                    .foregroundColor(DrAudioTheme.textPrimary)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption)
+                                    .foregroundColor(DrAudioTheme.textSecondary)
                             }
+                            .padding(12)
+                            .background(DrAudioTheme.surface.opacity(0.88))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(DrAudioTheme.border))
                         }
                     }
                     .padding(14)
@@ -122,7 +171,6 @@ struct ProjectsHomeView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(DrAudioTheme.border))
 
-                    // Projects Section
                     HStack {
                         Text("YOUR PROJECTS (\(filteredProjects.count))")
                             .font(.system(size: 11, weight: .bold, design: .monospaced))
@@ -138,7 +186,7 @@ struct ProjectsHomeView: View {
                             Text("Start Your First Track")
                                 .font(.headline)
                                 .foregroundColor(DrAudioTheme.textPrimary)
-                            Text("Everything saves privately on your iPhone—vocals, MIDI instruments, drum patterns, and mastered WAV exports.")
+                            Text("Record vocals, import audio/video from Gallery or Files, or generate a SongStarter beat—100% locally.")
                                 .font(.caption)
                                 .foregroundColor(DrAudioTheme.textSecondary)
                                 .multilineTextAlignment(.center)
@@ -170,6 +218,36 @@ struct ProjectsHomeView: View {
                 .padding(.top, 10)
                 .padding(.bottom, 28)
             }
+
+            if isImportingMedia {
+                Color.black.opacity(0.6).ignoresSafeArea()
+                VStack(spacing: 12) {
+                    ProgressView().tint(DrAudioTheme.playGreen)
+                    Text("Extracting & Converting Audio...")
+                        .font(.subheadline.bold())
+                        .foregroundColor(.white)
+                }
+                .padding(24)
+                .background(DrAudioTheme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: pickedGalleryItem) { _, item in
+            guard let item else { return }
+            Task {
+                await importFromGallery(item)
+                pickedGalleryItem = nil
+            }
+        }
+        .fileImporter(
+            isPresented: $showFilesImporter,
+            allowedContentTypes: MediaImportService.allowedImportTypes,
+            allowsMultipleSelection: false
+        ) { result in
+            if case .success(let urls) = result, let src = urls.first {
+                Task { await importFromFiles(src) }
+            }
         }
         .sheet(isPresented: $showNewSheet) {
             NewProjectQuickSheet(
@@ -185,6 +263,10 @@ struct ProjectsHomeView: View {
                 onOpenSplitter: {
                     showNewSheet = false
                     showSplitter = true
+                },
+                onImportFiles: {
+                    showNewSheet = false
+                    showFilesImporter = true
                 }
             )
             .presentationDetents([.medium, .large])
@@ -207,6 +289,14 @@ struct ProjectsHomeView: View {
                 }
             }
         }
+        .alert("Import Failed", isPresented: Binding(
+            get: { importError != nil },
+            set: { if !$0 { importError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(importError ?? "Could not extract audio from the selected file.")
+        }
         .alert("Rename Project", isPresented: Binding(
             get: { renameTarget != nil },
             set: { if !$0 { renameTarget = nil } }
@@ -220,6 +310,48 @@ struct ProjectsHomeView: View {
                 renameTarget = nil
             }
             Button("Cancel", role: .cancel) { renameTarget = nil }
+        }
+    }
+
+    private func importFromFiles(_ url: URL) async {
+        isImportingMedia = true
+        let projId = UUID()
+        let audioDir = projectStore.projectAudioFolder(for: projId)
+        if let res = await MediaImportService.convertToStudioWav(sourceURL: url, destinationDirectory: audioDir) {
+            let track = StudioTrack(
+                name: res.displayName,
+                type: .voice,
+                colorHex: DrAudioTheme.trackColors[0],
+                audioClips: [AudioClip(name: res.displayName, relativeAudioPath: "audio/\(res.wavURL.lastPathComponent)", startTimeSec: 0, durationSec: res.durationSeconds)]
+            )
+            let proj = StudioProject(id: projId, title: res.displayName, tracks: [track])
+            projectStore.saveProject(proj)
+            isImportingMedia = false
+            onOpenProject(proj)
+        } else {
+            isImportingMedia = false
+            importError = "No playable audio track found in \(url.lastPathComponent)."
+        }
+    }
+
+    private func importFromGallery(_ item: PhotosPickerItem) async {
+        isImportingMedia = true
+        let projId = UUID()
+        let audioDir = projectStore.projectAudioFolder(for: projId)
+        if let res = await MediaImportService.importFromPhotosPicker(item, destinationDirectory: audioDir) {
+            let track = StudioTrack(
+                name: "Gallery Audio",
+                type: .voice,
+                colorHex: DrAudioTheme.trackColors[2],
+                audioClips: [AudioClip(name: res.displayName, relativeAudioPath: "audio/\(res.wavURL.lastPathComponent)", startTimeSec: 0, durationSec: res.durationSeconds)]
+            )
+            let proj = StudioProject(id: projId, title: "Gallery Import \(projectStore.projects.count + 1)", tracks: [track])
+            projectStore.saveProject(proj)
+            isImportingMedia = false
+            onOpenProject(proj)
+        } else {
+            isImportingMedia = false
+            importError = "Could not extract audio from that Gallery video."
         }
     }
 
@@ -241,7 +373,7 @@ struct ProjectsHomeView: View {
                     .foregroundColor(DrAudioTheme.textSecondary)
                     .lineLimit(1)
             }
-            .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 92, alignment: .leading)
             .padding(10)
             .background(DrAudioTheme.surface.opacity(0.88))
             .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -323,6 +455,7 @@ private struct NewProjectQuickSheet: View {
     let onSelectTrackType: (TrackType) -> Void
     let onOpenSongStarter: () -> Void
     let onOpenSplitter: () -> Void
+    let onImportFiles: () -> Void
 
     var body: some View {
         ZStack {
@@ -354,9 +487,20 @@ private struct NewProjectQuickSheet: View {
                         }
                     }
 
-                    Text("Smart Local Starters")
-                        .font(.subheadline.bold())
-                        .foregroundColor(DrAudioTheme.textSecondary)
+                    Button(action: onImportFiles) {
+                        HStack {
+                            Image(systemName: "folder.badge.plus").foregroundColor(DrAudioTheme.muteCyan)
+                            VStack(alignment: .leading) {
+                                Text("Import Audio or Video from Files").font(.headline).foregroundColor(DrAudioTheme.textPrimary)
+                                Text("MP4, MOV, MP3, M4A, WAV supported").font(.caption).foregroundColor(DrAudioTheme.textSecondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundColor(DrAudioTheme.textSecondary)
+                        }
+                        .padding()
+                        .background(DrAudioTheme.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                    }
 
                     Button(action: onOpenSongStarter) {
                         HStack {

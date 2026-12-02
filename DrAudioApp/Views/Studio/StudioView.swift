@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import UniformTypeIdentifiers
 
 struct StudioView: View {
@@ -23,6 +24,10 @@ struct StudioView: View {
     @State private var undoStack: [StudioProject] = []
     @State private var redoStack: [StudioProject] = []
     @State private var showMicDeniedAlert: Bool = false
+    @State private var pickedGalleryItem: PhotosPickerItem? = nil
+    @State private var showGalleryPickerSheet: Bool = false
+    @State private var isImportingMedia: Bool = false
+    @State private var importError: String? = nil
 
     enum StudioViewMode: String, CaseIterable {
         case timeline = "Arrange"
@@ -80,6 +85,19 @@ struct StudioView: View {
                     Divider().overlay(DrAudioTheme.border)
                     bottomTransportBar(isCompact: geo.size.width < 395)
                 }
+
+                if isImportingMedia {
+                    Color.black.opacity(0.6).ignoresSafeArea()
+                    VStack(spacing: 12) {
+                        ProgressView().tint(DrAudioTheme.playGreen)
+                        Text("Extracting & Converting Audio...")
+                            .font(.subheadline.bold())
+                            .foregroundColor(.white)
+                    }
+                    .padding(24)
+                    .background(DrAudioTheme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                }
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -108,7 +126,10 @@ struct StudioView: View {
                         Label("Palette Compatible Loops", systemImage: "sparkles.rectangle.stack")
                     }
                     Button { showImportPicker = true } label: {
-                        Label("Import Audio File", systemImage: "square.and.arrow.down")
+                        Label("Import Audio/Video (Files)", systemImage: "folder.badge.plus")
+                    }
+                    Button { showGalleryPickerSheet = true } label: {
+                        Label("Import Video Audio (Gallery)", systemImage: "photo.on.rectangle")
                     }
                     Toggle("Count-In (1 Bar)", isOn: $audioEngine.countInEnabled)
                     Button {
@@ -167,25 +188,68 @@ struct StudioView: View {
         }
         .fileImporter(
             isPresented: $showImportPicker,
-            allowedContentTypes: [.audio, .wav, .mp3, .mpeg4Audio, .aiff],
+            allowedContentTypes: MediaImportService.allowedImportTypes,
             allowsMultipleSelection: false
         ) { result in
-            if case .success(let urls) = result, let src = urls.first,
-               let copied = projectStore.importAudioFile(into: project.id, from: src) {
-                pushUndo()
-                let targetIdx = selectedTrackIndex ?? 0
-                if project.tracks.indices.contains(targetIdx) {
-                    project.tracks[targetIdx].audioClips.append(
-                        AudioClip(
-                            name: src.deletingPathExtension().lastPathComponent,
-                            relativeAudioPath: "audio/\(copied.lastPathComponent)",
-                            startTimeSec: audioEngine.playheadSeconds,
-                            durationSec: 4.0
-                        )
-                    )
-                    projectStore.saveProject(project)
+            if case .success(let urls) = result, let src = urls.first {
+                Task {
+                    isImportingMedia = true
+                    let audioDir = projectStore.projectAudioFolder(for: project.id)
+                    if let res = await MediaImportService.convertToStudioWav(sourceURL: src, destinationDirectory: audioDir) {
+                        pushUndo()
+                        let targetIdx = selectedTrackIndex ?? 0
+                        if project.tracks.indices.contains(targetIdx) {
+                            project.tracks[targetIdx].audioClips.append(
+                                AudioClip(
+                                    name: res.displayName,
+                                    relativeAudioPath: "audio/\(res.wavURL.lastPathComponent)",
+                                    startTimeSec: audioEngine.playheadSeconds,
+                                    durationSec: res.durationSeconds
+                                )
+                            )
+                            projectStore.saveProject(project)
+                        }
+                    } else {
+                        importError = "Could not extract audio from \(src.lastPathComponent)."
+                    }
+                    isImportingMedia = false
                 }
             }
+        }
+        .photosPicker(isPresented: $showGalleryPickerSheet, selection: $pickedGalleryItem, matching: .videos, photoLibrary: .shared())
+        .onChange(of: pickedGalleryItem) { _, item in
+            guard let item else { return }
+            Task {
+                isImportingMedia = true
+                let audioDir = projectStore.projectAudioFolder(for: project.id)
+                if let res = await MediaImportService.importFromPhotosPicker(item, destinationDirectory: audioDir) {
+                    pushUndo()
+                    let targetIdx = selectedTrackIndex ?? 0
+                    if project.tracks.indices.contains(targetIdx) {
+                        project.tracks[targetIdx].audioClips.append(
+                            AudioClip(
+                                name: res.displayName,
+                                relativeAudioPath: "audio/\(res.wavURL.lastPathComponent)",
+                                startTimeSec: audioEngine.playheadSeconds,
+                                durationSec: res.durationSeconds
+                            )
+                        )
+                        projectStore.saveProject(project)
+                    }
+                } else {
+                    importError = "Could not extract audio from the selected Gallery video."
+                }
+                pickedGalleryItem = nil
+                isImportingMedia = false
+            }
+        }
+        .alert("Import Failed", isPresented: Binding(
+            get: { importError != nil },
+            set: { if !$0 { importError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(importError ?? "Unsupported file or missing audio track.")
         }
         .alert("Microphone Permission Needed", isPresented: $showMicDeniedAlert) {
             Button("OK", role: .cancel) {}
@@ -666,6 +730,22 @@ struct StudioView: View {
                                 .frame(minHeight: 34)
                                 .background(DrAudioTheme.panel)
                                 .foregroundColor(.white)
+                                .clipShape(Capsule())
+                        }
+                        Menu {
+                            Button { showImportPicker = true } label: {
+                                Label("From Files (Audio / Video)", systemImage: "folder.badge.plus")
+                            }
+                            Button { showGalleryPickerSheet = true } label: {
+                                Label("From Gallery (Video Audio)", systemImage: "photo.on.rectangle")
+                            }
+                        } label: {
+                            Label("Import", systemImage: "square.and.arrow.down")
+                                .font(.caption.bold())
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 34)
+                                .background(DrAudioTheme.panel)
+                                .foregroundColor(DrAudioTheme.muteCyan)
                                 .clipShape(Capsule())
                         }
                         Button {

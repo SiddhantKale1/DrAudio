@@ -45,5 +45,7 @@ targets:
       - sdk: AVFoundation.framework
       - sdk: AudioToolbox.framework
       - sdk: Accelerate.framework
+      - sdk: CoreMedia.framework
       - sdk: CoreML.framework
+      - sdk: PhotosUI.framework
       - sdk: UniformTypeIdentifiers.framework
