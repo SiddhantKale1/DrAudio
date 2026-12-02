@@ -1,0 +1,9 @@
+build/
+build-ci/
+build-ios/
+ipa_out/
+*.ipa
+*.xcodeproj
+DerivedData/
+.DS_Store
+__pycache__/

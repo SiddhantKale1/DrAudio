@@ -1,0 +1,4 @@
+module DrAudioDSP {
+    header "DrAudioDSP/dr_audio_c_api.h"
+    export *
+}

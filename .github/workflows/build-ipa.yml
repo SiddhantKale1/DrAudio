@@ -1,0 +1,53 @@
+name: Build Dr Audio Unsigned IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run C++20 DSP Unit Tests
+        run: |
+          cmake -S . -B build-ci -DCMAKE_CXX_COMPILER=clang++
+          cmake --build build-ci
+          ctest --test-dir build-ci --output-on-failure
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Build Unsigned iOS App Bundle
+        run: |
+          xcodebuild \
+            -project DrAudio.xcodeproj \
+            -scheme DrAudio \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build-ios \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package Unsigned IPA
+        run: |
+          mkdir -p ipa_out/Payload
+          find build-ios/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" -exec cp -R {} ipa_out/Payload/ \;
+          cd ipa_out
+          zip -r ../DrAudio-unsigned.ipa Payload
+
+      - name: Upload DrAudio-unsigned.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: DrAudio-unsigned-ipa
+          path: DrAudio-unsigned.ipa
+          retention-days: 30

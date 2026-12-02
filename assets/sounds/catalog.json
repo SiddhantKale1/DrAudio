@@ -1,0 +1,367 @@
+{
+  "kits": [
+    {
+      "id": "trap_808",
+      "name": "Trap 808 Kit",
+      "samples": {
+        "kick": "kits/trap_808/kick.wav",
+        "snare": "kits/trap_808/snare.wav",
+        "closed_hat": "kits/trap_808/closed_hat.wav",
+        "open_hat": "kits/trap_808/open_hat.wav",
+        "bass_808": "kits/trap_808/bass_808.wav"
+      }
+    },
+    {
+      "id": "lofi_boom",
+      "name": "Lo-Fi Boom Bap",
+      "samples": {
+        "kick": "kits/lofi_boom/kick.wav",
+        "snare": "kits/lofi_boom/snare.wav",
+        "closed_hat": "kits/lofi_boom/closed_hat.wav",
+        "open_hat": "kits/lofi_boom/open_hat.wav",
+        "bass_808": "kits/lofi_boom/bass_808.wav"
+      }
+    },
+    {
+      "id": "house_club",
+      "name": "Club House Kit",
+      "samples": {
+        "kick": "kits/house_club/kick.wav",
+        "snare": "kits/house_club/snare.wav",
+        "closed_hat": "kits/house_club/closed_hat.wav",
+        "open_hat": "kits/house_club/open_hat.wav",
+        "bass_808": "kits/house_club/bass_808.wav"
+      }
+    }
+  ],
+  "sounds": [
+    {
+      "id": "trap_drums_120",
+      "name": "Midnight Trap Beat",
+      "category": "Drums",
+      "bpm": 120,
+      "key": "C Min",
+      "file": "sounds/trap_drums_120.wav",
+      "durationSec": 4.0
+    },
+    {
+      "id": "lofi_drums_90",
+      "name": "Dusty Boom Bap",
+      "category": "Drums",
+      "bpm": 90,
+      "key": "F Min",
+      "file": "sounds/lofi_drums_90.wav",
+      "durationSec": 5.33
+    },
+    {
+      "id": "house_drums_124",
+      "name": "Four-on-the-Floor",
+      "category": "Drums",
+      "bpm": 124,
+      "key": "A Min",
+      "file": "sounds/house_drums_124.wav",
+      "durationSec": 3.87
+    },
+    {
+      "id": "chords_cmin_120",
+      "name": "Neon Pad Chords",
+      "category": "Synth",
+      "bpm": 120,
+      "key": "C Min",
+      "file": "sounds/chords_cmin_120.wav",
+      "durationSec": 4.0
+    },
+    {
+      "id": "chords_fmin_90",
+      "name": "Warm Rhodes Loop",
+      "category": "Keys",
+      "bpm": 90,
+      "key": "F Min",
+      "file": "sounds/chords_fmin_90.wav",
+      "durationSec": 5.33
+    },
+    {
+      "id": "bass_808_cmin_120",
+      "name": "Heavy 808 Glide",
+      "category": "Bass",
+      "bpm": 120,
+      "key": "C Min",
+      "file": "sounds/bass_808_cmin_120.wav",
+      "durationSec": 4.0
+    }
+  ],
+  "looperPacks": [
+    {
+      "id": "midnight_trap",
+      "name": "Midnight Trap",
+      "bpm": 120,
+      "key": "C Min",
+      "pads": [
+        {
+          "id": "midnight_trap_r0_c0",
+          "name": "Drums 1",
+          "column": "Drums",
+          "row": 0,
+          "col": 0,
+          "file": "looper/midnight_trap/midnight_trap_r0_c0.wav"
+        },
+        {
+          "id": "midnight_trap_r0_c1",
+          "name": "Bass 1",
+          "column": "Bass",
+          "row": 0,
+          "col": 1,
+          "file": "looper/midnight_trap/midnight_trap_r0_c1.wav"
+        },
+        {
+          "id": "midnight_trap_r0_c2",
+          "name": "Chords 1",
+          "column": "Chords",
+          "row": 0,
+          "col": 2,
+          "file": "looper/midnight_trap/midnight_trap_r0_c2.wav"
+        },
+        {
+          "id": "midnight_trap_r0_c3",
+          "name": "Melody 1",
+          "column": "Melody",
+          "row": 0,
+          "col": 3,
+          "file": "looper/midnight_trap/midnight_trap_r0_c3.wav"
+        },
+        {
+          "id": "midnight_trap_r1_c0",
+          "name": "Drums 2",
+          "column": "Drums",
+          "row": 1,
+          "col": 0,
+          "file": "looper/midnight_trap/midnight_trap_r1_c0.wav"
+        },
+        {
+          "id": "midnight_trap_r1_c1",
+          "name": "Bass 2",
+          "column": "Bass",
+          "row": 1,
+          "col": 1,
+          "file": "looper/midnight_trap/midnight_trap_r1_c1.wav"
+        },
+        {
+          "id": "midnight_trap_r1_c2",
+          "name": "Chords 2",
+          "column": "Chords",
+          "row": 1,
+          "col": 2,
+          "file": "looper/midnight_trap/midnight_trap_r1_c2.wav"
+        },
+        {
+          "id": "midnight_trap_r1_c3",
+          "name": "Melody 2",
+          "column": "Melody",
+          "row": 1,
+          "col": 3,
+          "file": "looper/midnight_trap/midnight_trap_r1_c3.wav"
+        },
+        {
+          "id": "midnight_trap_r2_c0",
+          "name": "Drums 3",
+          "column": "Drums",
+          "row": 2,
+          "col": 0,
+          "file": "looper/midnight_trap/midnight_trap_r2_c0.wav"
+        },
+        {
+          "id": "midnight_trap_r2_c1",
+          "name": "Bass 3",
+          "column": "Bass",
+          "row": 2,
+          "col": 1,
+          "file": "looper/midnight_trap/midnight_trap_r2_c1.wav"
+        },
+        {
+          "id": "midnight_trap_r2_c2",
+          "name": "Chords 3",
+          "column": "Chords",
+          "row": 2,
+          "col": 2,
+          "file": "looper/midnight_trap/midnight_trap_r2_c2.wav"
+        },
+        {
+          "id": "midnight_trap_r2_c3",
+          "name": "Melody 3",
+          "column": "Melody",
+          "row": 2,
+          "col": 3,
+          "file": "looper/midnight_trap/midnight_trap_r2_c3.wav"
+        },
+        {
+          "id": "midnight_trap_r3_c0",
+          "name": "Drums 4",
+          "column": "Drums",
+          "row": 3,
+          "col": 0,
+          "file": "looper/midnight_trap/midnight_trap_r3_c0.wav"
+        },
+        {
+          "id": "midnight_trap_r3_c1",
+          "name": "Bass 4",
+          "column": "Bass",
+          "row": 3,
+          "col": 1,
+          "file": "looper/midnight_trap/midnight_trap_r3_c1.wav"
+        },
+        {
+          "id": "midnight_trap_r3_c2",
+          "name": "Chords 4",
+          "column": "Chords",
+          "row": 3,
+          "col": 2,
+          "file": "looper/midnight_trap/midnight_trap_r3_c2.wav"
+        },
+        {
+          "id": "midnight_trap_r3_c3",
+          "name": "Melody 4",
+          "column": "Melody",
+          "row": 3,
+          "col": 3,
+          "file": "looper/midnight_trap/midnight_trap_r3_c3.wav"
+        }
+      ]
+    },
+    {
+      "id": "sunny_lofi",
+      "name": "Sunny Lo-Fi",
+      "bpm": 90,
+      "key": "F Min",
+      "pads": [
+        {
+          "id": "sunny_lofi_r0_c0",
+          "name": "Drums 1",
+          "column": "Drums",
+          "row": 0,
+          "col": 0,
+          "file": "looper/sunny_lofi/sunny_lofi_r0_c0.wav"
+        },
+        {
+          "id": "sunny_lofi_r0_c1",
+          "name": "Bass 1",
+          "column": "Bass",
+          "row": 0,
+          "col": 1,
+          "file": "looper/sunny_lofi/sunny_lofi_r0_c1.wav"
+        },
+        {
+          "id": "sunny_lofi_r0_c2",
+          "name": "Chords 1",
+          "column": "Chords",
+          "row": 0,
+          "col": 2,
+          "file": "looper/sunny_lofi/sunny_lofi_r0_c2.wav"
+        },
+        {
+          "id": "sunny_lofi_r0_c3",
+          "name": "Melody 1",
+          "column": "Melody",
+          "row": 0,
+          "col": 3,
+          "file": "looper/sunny_lofi/sunny_lofi_r0_c3.wav"
+        },
+        {
+          "id": "sunny_lofi_r1_c0",
+          "name": "Drums 2",
+          "column": "Drums",
+          "row": 1,
+          "col": 0,
+          "file": "looper/sunny_lofi/sunny_lofi_r1_c0.wav"
+        },
+        {
+          "id": "sunny_lofi_r1_c1",
+          "name": "Bass 2",
+          "column": "Bass",
+          "row": 1,
+          "col": 1,
+          "file": "looper/sunny_lofi/sunny_lofi_r1_c1.wav"
+        },
+        {
+          "id": "sunny_lofi_r1_c2",
+          "name": "Chords 2",
+          "column": "Chords",
+          "row": 1,
+          "col": 2,
+          "file": "looper/sunny_lofi/sunny_lofi_r1_c2.wav"
+        },
+        {
+          "id": "sunny_lofi_r1_c3",
+          "name": "Melody 2",
+          "column": "Melody",
+          "row": 1,
+          "col": 3,
+          "file": "looper/sunny_lofi/sunny_lofi_r1_c3.wav"
+        },
+        {
+          "id": "sunny_lofi_r2_c0",
+          "name": "Drums 3",
+          "column": "Drums",
+          "row": 2,
+          "col": 0,
+          "file": "looper/sunny_lofi/sunny_lofi_r2_c0.wav"
+        },
+        {
+          "id": "sunny_lofi_r2_c1",
+          "name": "Bass 3",
+          "column": "Bass",
+          "row": 2,
+          "col": 1,
+          "file": "looper/sunny_lofi/sunny_lofi_r2_c1.wav"
+        },
+        {
+          "id": "sunny_lofi_r2_c2",
+          "name": "Chords 3",
+          "column": "Chords",
+          "row": 2,
+          "col": 2,
+          "file": "looper/sunny_lofi/sunny_lofi_r2_c2.wav"
+        },
+        {
+          "id": "sunny_lofi_r2_c3",
+          "name": "Melody 3",
+          "column": "Melody",
+          "row": 2,
+          "col": 3,
+          "file": "looper/sunny_lofi/sunny_lofi_r2_c3.wav"
+        },
+        {
+          "id": "sunny_lofi_r3_c0",
+          "name": "Drums 4",
+          "column": "Drums",
+          "row": 3,
+          "col": 0,
+          "file": "looper/sunny_lofi/sunny_lofi_r3_c0.wav"
+        },
+        {
+          "id": "sunny_lofi_r3_c1",
+          "name": "Bass 4",
+          "column": "Bass",
+          "row": 3,
+          "col": 1,
+          "file": "looper/sunny_lofi/sunny_lofi_r3_c1.wav"
+        },
+        {
+          "id": "sunny_lofi_r3_c2",
+          "name": "Chords 4",
+          "column": "Chords",
+          "row": 3,
+          "col": 2,
+          "file": "looper/sunny_lofi/sunny_lofi_r3_c2.wav"
+        },
+        {
+          "id": "sunny_lofi_r3_c3",
+          "name": "Melody 4",
+          "column": "Melody",
+          "row": 3,
+          "col": 3,
+          "file": "looper/sunny_lofi/sunny_lofi_r3_c3.wav"
+        }
+      ]
+    }
+  ]
+}
