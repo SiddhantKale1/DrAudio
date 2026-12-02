@@ -40,8 +40,14 @@ jobs:
 
       - name: Package Unsigned IPA
         run: |
+          APP_PATH=$(find build-ios/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          echo "Verifying Info.plist inside $APP_PATH..."
+          plutil -p "$APP_PATH/Info.plist"
+          grep -q "UILaunchStoryboardName" <(plutil -p "$APP_PATH/Info.plist")
+          grep -q "NSMicrophoneUsageDescription" <(plutil -p "$APP_PATH/Info.plist")
+          grep -q "NSPhotoLibraryUsageDescription" <(plutil -p "$APP_PATH/Info.plist")
           mkdir -p ipa_out/Payload
-          find build-ios/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" -exec cp -R {} ipa_out/Payload/ \;
+          cp -R "$APP_PATH" ipa_out/Payload/
           cd ipa_out
           zip -r ../DrAudio-unsigned.ipa Payload
 

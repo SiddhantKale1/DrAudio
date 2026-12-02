@@ -216,7 +216,7 @@ struct StudioView: View {
                 }
             }
         }
-        .photosPicker(isPresented: $showGalleryPickerSheet, selection: $pickedGalleryItem, matching: .videos, photoLibrary: .shared())
+        .photosPicker(isPresented: $showGalleryPickerSheet, selection: $pickedGalleryItem, matching: .videos)
         .onChange(of: pickedGalleryItem) { _, item in
             guard let item else { return }
             Task {

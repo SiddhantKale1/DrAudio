@@ -93,7 +93,7 @@ struct ProjectsHomeView: View {
                                 showFilesImporter = true
                             }
 
-                            PhotosPicker(selection: $pickedGalleryItem, matching: .videos, photoLibrary: .shared()) {
+                            PhotosPicker(selection: $pickedGalleryItem, matching: .videos) {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Image(systemName: "photo.on.rectangle")
                                         .font(.system(size: 18, weight: .bold))

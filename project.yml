@@ -16,6 +16,8 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: DrAudioApp
+        excludes:
+          - Info.plist
       - path: assets/sounds
         type: folder
         buildPhase: resources
@@ -25,12 +27,12 @@ targets:
       - path: assets/looper
         type: folder
         buildPhase: resources
-    info:
-      path: DrAudioApp/Info.plist
     settings:
       base:
         PRODUCT_NAME: "Dr Audio"
         PRODUCT_BUNDLE_IDENTIFIER: com.draudio.studio
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: DrAudioApp/Info.plist
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: NO
         IPHONEOS_DEPLOYMENT_TARGET: "17.0"
@@ -38,7 +40,7 @@ targets:
         CLANG_CXX_LANGUAGE_STANDARD: c++20
         ENABLE_BITCODE: NO
         MARKETING_VERSION: "1.1.0"
-        CURRENT_PROJECT_VERSION: "2"
+        CURRENT_PROJECT_VERSION: "3"
     dependencies:
       - package: DrAudioDSP
         product: DrAudioDSP

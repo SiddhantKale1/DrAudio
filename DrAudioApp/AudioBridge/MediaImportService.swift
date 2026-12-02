@@ -32,7 +32,7 @@ struct PickedVideoTransferable: Transferable {
 enum MediaImportService {
     static let allowedImportTypes: [UTType] = [
         .audio, .wav, .mp3, .mpeg4Audio, .aiff,
-        .movie, .video, .mpeg4Movie, .quickTimeMovie
+        .movie, .video, .mpeg4Movie, .quickTimeMovie, .item
     ]
 
     /// Extracts audio from any iOS audio or video file (MP4, MOV, M4A, MP3, WAV, AIFF)
@@ -43,15 +43,23 @@ enum MediaImportService {
             if didStart { sourceURL.stopAccessingSecurityScopedResource() }
         }
 
-        // Copy to a temporary readable URL first in case the file provider requires local caching
+        // Copy via NSFileCoordinator to a temporary readable URL (triggers iCloud download if needed)
         let ext = sourceURL.pathExtension.isEmpty ? "dat" : sourceURL.pathExtension
         let stagedURL = FileManager.default.temporaryDirectory.appendingPathComponent("staged_\(UUID().uuidString.prefix(8)).\(ext)")
         try? FileManager.default.removeItem(at: stagedURL)
-        do {
-            try FileManager.default.copyItem(at: sourceURL, to: stagedURL)
-        } catch {
-            return nil
+
+        var copySuccess = false
+        let coordinator = NSFileCoordinator()
+        var coordError: NSError?
+        coordinator.coordinate(readingItemAt: sourceURL, options: [], error: &coordError) { readableURL in
+            if (try? FileManager.default.copyItem(at: readableURL, to: stagedURL)) != nil {
+                copySuccess = true
+            }
         }
+        if !copySuccess {
+            copySuccess = (try? FileManager.default.copyItem(at: sourceURL, to: stagedURL)) != nil
+        }
+        guard copySuccess else { return nil }
         defer { try? FileManager.default.removeItem(at: stagedURL) }
 
         let asset = AVURLAsset(url: stagedURL)

@@ -38,7 +38,7 @@ struct SamplerEditorView: View {
                             .buttonStyle(.borderedProminent)
                             .tint(DrAudioTheme.indigo)
 
-                            PhotosPicker(selection: $pickedGalleryItem, matching: .videos, photoLibrary: .shared()) {
+                            PhotosPicker(selection: $pickedGalleryItem, matching: .videos) {
                                 Text("Gallery")
                             }
                             .buttonStyle(.borderedProminent)

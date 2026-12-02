@@ -45,7 +45,7 @@ struct StemSplitterView: View {
                                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(DrAudioTheme.border))
                         }
 
-                        PhotosPicker(selection: $pickedGalleryItem, matching: .videos, photoLibrary: .shared()) {
+                        PhotosPicker(selection: $pickedGalleryItem, matching: .videos) {
                             Label("From Gallery", systemImage: "photo.on.rectangle")
                                 .font(.subheadline.bold())
                                 .frame(maxWidth: .infinity, minHeight: 50)
