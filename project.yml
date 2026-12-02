@@ -16,10 +16,15 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: DrAudioApp
-    resources:
       - path: assets/sounds
+        type: folder
+        buildPhase: resources
       - path: assets/kits
+        type: folder
+        buildPhase: resources
       - path: assets/looper
+        type: folder
+        buildPhase: resources
     info:
       path: DrAudioApp/Info.plist
     settings:
