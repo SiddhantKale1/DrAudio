@@ -24,106 +24,152 @@ struct ProjectsHomeView: View {
         ZStack {
             DrAudioTheme.canvas.ignoresSafeArea()
 
-            VStack(spacing: 12) {
-                // Header
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Dr Audio")
-                            .font(.system(size: 28, weight: .bold, design: .rounded))
-                            .foregroundColor(DrAudioTheme.textPrimary)
-                        Text("Offline Device Storage • \(projectStore.formattedStorageUsage())")
-                            .font(.system(size: 12, weight: .medium, design: .monospaced))
-                            .foregroundColor(DrAudioTheme.textSecondary)
-                    }
-                    Spacer()
-                    Button {
-                        showNewSheet = true
-                    } label: {
-                        Label("New", systemImage: "plus")
-                            .font(.system(size: 15, weight: .semibold))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    // Branded Top Bar
+                    HStack(alignment: .center) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(DrAudioTheme.playGreen)
+                                    .frame(width: 9, height: 9)
+                                Text("DR AUDIO")
+                                    .font(.system(size: 24, weight: .black, design: .rounded))
+                                    .tracking(1.1)
+                                    .foregroundColor(DrAudioTheme.textPrimary)
+                            }
+                            Text("On-Device Studio • \(projectStore.formattedStorageUsage())")
+                                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                .foregroundColor(DrAudioTheme.textSecondary)
+                        }
+                        Spacer()
+                        Button {
+                            showNewSheet = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "plus")
+                                Text("Create")
+                            }
+                            .font(.system(size: 14, weight: .bold))
                             .padding(.horizontal, 16)
                             .frame(minHeight: 44)
                             .background(DrAudioTheme.playGreen)
                             .foregroundColor(.black)
                             .clipShape(Capsule())
+                        }
                     }
-                }
-                .padding(.horizontal)
 
-                // Search bar
-                HStack {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundColor(DrAudioTheme.textSecondary)
-                    TextField("Search local projects...", text: $searchText)
-                        .foregroundColor(DrAudioTheme.textPrimary)
-                }
-                .padding(12)
-                .background(DrAudioTheme.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(DrAudioTheme.border))
-                .padding(.horizontal)
-
-                if filteredProjects.isEmpty {
-                    Spacer()
-                    VStack(spacing: 14) {
-                        Image(systemName: "waveform.path.ecg")
-                            .font(.system(size: 48))
-                            .foregroundColor(DrAudioTheme.indigo)
-                        Text("No Local Projects Yet")
-                            .font(.title3.bold())
-                            .foregroundColor(DrAudioTheme.textPrimary)
-                        Text("Start a blank multitrack session, generate ideas with SongStarter, or split a song into stems.")
-                            .font(.subheadline)
+                    // Quick Launch Hero Strip (BandLab-style Create Hub, 100% Local)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("QUICK STUDIO LAUNCH")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .foregroundColor(DrAudioTheme.textSecondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 32)
-                        HStack(spacing: 12) {
-                            Button("Blank Track") { showNewSheet = true }
-                                .buttonStyle(.borderedProminent)
-                                .tint(DrAudioTheme.indigo)
-                            Button("SongStarter") { showSongStarter = true }
-                                .buttonStyle(.bordered)
-                                .tint(DrAudioTheme.playGreen)
-                        }
-                    }
-                    Spacer()
-                } else {
-                    List {
-                        ForEach(filteredProjects) { project in
-                            Button {
-                                onOpenProject(project)
-                            } label: {
-                                ProjectCardRow(project: project)
+
+                        HStack(spacing: 10) {
+                            quickTile(
+                                title: "Record",
+                                subtitle: "AutoPitch + FX",
+                                icon: "mic.fill",
+                                accent: DrAudioTheme.recordRed
+                            ) {
+                                let p = projectStore.createNewProject(
+                                    title: "Vocal Session \(projectStore.projects.count + 1)",
+                                    initialTrackType: .voice
+                                )
+                                onOpenProject(p)
                             }
-                            .listRowBackground(DrAudioTheme.canvas)
-                            .listRowSeparator(.hidden)
-                            .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) {
-                                    projectStore.deleteProject(project)
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
-                                Button {
-                                    projectStore.duplicateProject(project)
-                                } label: {
-                                    Label("Duplicate", systemImage: "doc.on.doc")
-                                }
-                                .tint(DrAudioTheme.indigo)
-                                Button {
-                                    renameTarget = project
-                                    renameDraft = project.title
-                                } label: {
-                                    Label("Rename", systemImage: "pencil")
-                                }
-                                .tint(DrAudioTheme.amber)
+
+                            quickTile(
+                                title: "SongStarter",
+                                subtitle: "4-Track Beat",
+                                icon: "sparkles",
+                                accent: DrAudioTheme.indigo
+                            ) {
+                                showSongStarter = true
+                            }
+
+                            quickTile(
+                                title: "Splitter",
+                                subtitle: "4 Stems AI/DSP",
+                                icon: "scissors",
+                                accent: DrAudioTheme.amber
+                            ) {
+                                showSplitter = true
                             }
                         }
                     }
-                    .listStyle(.plain)
-                    .scrollContentBackground(.hidden)
+                    .padding(14)
+                    .background(DrAudioTheme.heroGradient)
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(DrAudioTheme.border))
+
+                    // Search Bar
+                    HStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundColor(DrAudioTheme.textSecondary)
+                        TextField("Search local projects...", text: $searchText)
+                            .foregroundColor(DrAudioTheme.textPrimary)
+                        if !searchText.isEmpty {
+                            Button { searchText = "" } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundColor(DrAudioTheme.textSecondary)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 46)
+                    .background(DrAudioTheme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(DrAudioTheme.border))
+
+                    // Projects Section
+                    HStack {
+                        Text("YOUR PROJECTS (\(filteredProjects.count))")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundColor(DrAudioTheme.textSecondary)
+                        Spacer()
+                    }
+
+                    if filteredProjects.isEmpty {
+                        VStack(spacing: 14) {
+                            Image(systemName: "waveform.path.ecg")
+                                .font(.system(size: 44))
+                                .foregroundColor(DrAudioTheme.indigo)
+                            Text("Start Your First Track")
+                                .font(.headline)
+                                .foregroundColor(DrAudioTheme.textPrimary)
+                            Text("Everything saves privately on your iPhone—vocals, MIDI instruments, drum patterns, and mastered WAV exports.")
+                                .font(.caption)
+                                .foregroundColor(DrAudioTheme.textSecondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 16)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 36)
+                        .background(DrAudioTheme.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(DrAudioTheme.border))
+                    } else {
+                        LazyVStack(spacing: 10) {
+                            ForEach(filteredProjects) { project in
+                                ProjectCardRow(
+                                    project: project,
+                                    onOpen: { onOpenProject(project) },
+                                    onDuplicate: { projectStore.duplicateProject(project) },
+                                    onRename: {
+                                        renameTarget = project
+                                        renameDraft = project.title
+                                    },
+                                    onDelete: { projectStore.deleteProject(project) }
+                                )
+                            }
+                        }
+                    }
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 28)
             }
-            .padding(.top, 8)
         }
         .sheet(isPresented: $showNewSheet) {
             NewProjectQuickSheet(
@@ -176,50 +222,100 @@ struct ProjectsHomeView: View {
             Button("Cancel", role: .cancel) { renameTarget = nil }
         }
     }
+
+    private func quickTile(title: String, subtitle: String, icon: String, accent: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(accent)
+                    .frame(width: 34, height: 34)
+                    .background(accent.opacity(0.18))
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                Text(title)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(DrAudioTheme.textPrimary)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.system(size: 10))
+                    .foregroundColor(DrAudioTheme.textSecondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+            .padding(10)
+            .background(DrAudioTheme.surface.opacity(0.88))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(DrAudioTheme.border))
+        }
+    }
 }
 
 private struct ProjectCardRow: View {
     let project: StudioProject
+    let onOpen: () -> Void
+    let onDuplicate: () -> Void
+    let onRename: () -> Void
+    let onDelete: () -> Void
 
     var body: some View {
-        HStack(spacing: 14) {
-            RoundedRectangle(cornerRadius: 10)
-                .fill(
-                    LinearGradient(
-                        colors: [DrAudioTheme.indigo, Color(hex: project.tracks.first?.colorHex ?? "22C55E")],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: 52, height: 52)
-                .overlay(
-                    Image(systemName: "waveform")
-                        .font(.title3.bold())
-                        .foregroundColor(.white)
-                )
+        HStack(spacing: 12) {
+            Button(action: onOpen) {
+                HStack(spacing: 12) {
+                    let accent = Color(hex: project.tracks.first?.colorHex ?? "10E58A")
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(DrAudioTheme.surfaceElevated)
+                        WaveformBarsView(seed: abs(project.id.hashValue % 97), color: accent, barCount: 10)
+                            .padding(8)
+                    }
+                    .frame(width: 56, height: 56)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(accent.opacity(0.45)))
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(project.title)
-                    .font(.headline)
-                    .foregroundColor(DrAudioTheme.textPrimary)
-                HStack(spacing: 8) {
-                    Text("\(Int(project.bpm)) BPM")
-                    Text("•")
-                    Text("\(project.key.rawValue) \(project.scale.rawValue)")
-                    Text("•")
-                    Text("\(project.tracks.count) tracks")
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(project.title)
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundColor(DrAudioTheme.textPrimary)
+                            .lineLimit(1)
+
+                        HStack(spacing: 6) {
+                            badge("\(Int(project.bpm)) BPM", color: DrAudioTheme.playGreen)
+                            badge("\(project.key.rawValue) \(project.scale.rawValue)", color: DrAudioTheme.indigo)
+                            Text("\(project.tracks.count) trk")
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundColor(DrAudioTheme.textSecondary)
+                        }
+                    }
+                    Spacer()
                 }
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundColor(DrAudioTheme.textSecondary)
             }
-            Spacer()
-            Image(systemName: "chevron.right")
-                .foregroundColor(DrAudioTheme.textSecondary)
+
+            Menu {
+                Button(action: onOpen) { Label("Open Studio", systemImage: "slider.horizontal.3") }
+                Button(action: onRename) { Label("Rename", systemImage: "pencil") }
+                Button(action: onDuplicate) { Label("Duplicate", systemImage: "doc.on.doc") }
+                Divider()
+                Button(role: .destructive, action: onDelete) { Label("Delete", systemImage: "trash") }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.body.bold())
+                    .foregroundColor(DrAudioTheme.textSecondary)
+                    .frame(width: 44, height: 44)
+            }
         }
-        .padding(14)
+        .padding(12)
         .background(DrAudioTheme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(DrAudioTheme.border))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(DrAudioTheme.border))
+    }
+
+    private func badge(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .bold, design: .monospaced))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(color.opacity(0.16))
+            .foregroundColor(color)
+            .clipShape(Capsule())
     }
 }
 
@@ -233,7 +329,7 @@ private struct NewProjectQuickSheet: View {
             DrAudioTheme.canvas.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Create New Project")
+                    Text("New Studio Session")
                         .font(.title2.bold())
                         .foregroundColor(DrAudioTheme.textPrimary)
 
@@ -259,24 +355,18 @@ private struct NewProjectQuickSheet: View {
                     }
 
                     Text("Smart Local Starters")
-                        .font(.headline)
+                        .font(.subheadline.bold())
                         .foregroundColor(DrAudioTheme.textSecondary)
 
                     Button(action: onOpenSongStarter) {
                         HStack {
-                            Image(systemName: "sparkles")
-                                .foregroundColor(DrAudioTheme.indigo)
+                            Image(systemName: "sparkles").foregroundColor(DrAudioTheme.indigo)
                             VStack(alignment: .leading) {
-                                Text("SongStarter")
-                                    .font(.headline)
-                                    .foregroundColor(DrAudioTheme.textPrimary)
-                                Text("Generate chords, bass, melody & drums locally")
-                                    .font(.caption)
-                                    .foregroundColor(DrAudioTheme.textSecondary)
+                                Text("SongStarter").font(.headline).foregroundColor(DrAudioTheme.textPrimary)
+                                Text("Generate chords, bass, melody & drums offline").font(.caption).foregroundColor(DrAudioTheme.textSecondary)
                             }
                             Spacer()
-                            Image(systemName: "chevron.right")
-                                .foregroundColor(DrAudioTheme.textSecondary)
+                            Image(systemName: "chevron.right").foregroundColor(DrAudioTheme.textSecondary)
                         }
                         .padding()
                         .background(DrAudioTheme.surface)
@@ -285,19 +375,13 @@ private struct NewProjectQuickSheet: View {
 
                     Button(action: onOpenSplitter) {
                         HStack {
-                            Image(systemName: "scissors")
-                                .foregroundColor(DrAudioTheme.amber)
+                            Image(systemName: "scissors").foregroundColor(DrAudioTheme.amber)
                             VStack(alignment: .leading) {
-                                Text("Stem Splitter")
-                                    .font(.headline)
-                                    .foregroundColor(DrAudioTheme.textPrimary)
-                                Text("Separate Vocals, Drums, Bass & Other on-device")
-                                    .font(.caption)
-                                    .foregroundColor(DrAudioTheme.textSecondary)
+                                Text("Stem Splitter").font(.headline).foregroundColor(DrAudioTheme.textPrimary)
+                                Text("Separate Vocals, Drums, Bass & Other locally").font(.caption).foregroundColor(DrAudioTheme.textSecondary)
                             }
                             Spacer()
-                            Image(systemName: "chevron.right")
-                                .foregroundColor(DrAudioTheme.textSecondary)
+                            Image(systemName: "chevron.right").foregroundColor(DrAudioTheme.textSecondary)
                         }
                         .padding()
                         .background(DrAudioTheme.surface)

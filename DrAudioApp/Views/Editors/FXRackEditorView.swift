@@ -13,23 +13,46 @@ struct FXRackEditorView: View {
             DrAudioTheme.canvas.ignoresSafeArea()
             ScrollView {
                 VStack(spacing: 16) {
+                    // Live Signal Chain Strip
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            chainNode("Gate", active: fx.gateEnabled)
+                            arrow
+                            chainNode("Amp", active: fx.ampEnabled)
+                            arrow
+                            chainNode("EQ", active: fx.eqEnabled)
+                            arrow
+                            chainNode("Comp", active: fx.compressorEnabled)
+                            arrow
+                            chainNode("Chorus", active: fx.chorusEnabled)
+                            arrow
+                            chainNode("Delay", active: fx.delayEnabled)
+                            arrow
+                            chainNode("Reverb", active: fx.reverbEnabled)
+                            arrow
+                            chainNode("Limit", active: fx.limiterEnabled)
+                        }
+                        .padding(.horizontal, 4)
+                    }
+                    .padding(10)
+                    .background(DrAudioTheme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+
                     // Smart Local FX Prompt Generator
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Smart FX Preset Generator (Offline)")
-                            .font(.subheadline.bold())
+                        Text("SMART FX GENERATOR (OFFLINE)")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .foregroundColor(DrAudioTheme.indigo)
                         HStack {
-                            TextField("e.g. warm lofi vocal, crunchy rock guitar, trap space", text: $smartPrompt)
+                            TextField("e.g. warm lofi vocal, crunchy rock guitar", text: $smartPrompt)
                                 .padding(10)
                                 .background(DrAudioTheme.panel)
                                 .clipShape(RoundedRectangle(cornerRadius: 10))
                             Button("Build") {
                                 let res = LocalGenerators.generateFXPreset(from: smartPrompt)
                                 fx = res.fx
-                                if let ap = res.autoPitch {
-                                    autoPitch = ap
-                                }
-                                activePresetLabel = "Applied: \(res.name)"
+                                if let ap = res.autoPitch { autoPitch = ap }
+                                activePresetLabel = "Loaded: \(res.name)"
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(DrAudioTheme.indigo)
@@ -44,54 +67,66 @@ struct FXRackEditorView: View {
                     .background(DrAudioTheme.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 14))
 
-                    // 3-Band EQ Card
                     fxCard(title: "3-Band EQ", isOn: $fx.eqEnabled) {
-                        fxSlider("Low", value: $fx.eqLowDb, range: -12...12, unit: "dB")
-                        fxSlider("Mid", value: $fx.eqMidDb, range: -12...12, unit: "dB")
-                        fxSlider("High", value: $fx.eqHighDb, range: -12...12, unit: "dB")
+                        HStack(spacing: 20) {
+                            RotaryKnobView(title: "LOW dB", value: $fx.eqLowDb, range: -12...12, accent: DrAudioTheme.playGreen, formatString: "%+.1f")
+                            RotaryKnobView(title: "MID dB", value: $fx.eqMidDb, range: -12...12, accent: DrAudioTheme.indigo, formatString: "%+.1f")
+                            RotaryKnobView(title: "HIGH dB", value: $fx.eqHighDb, range: -12...12, accent: DrAudioTheme.amber, formatString: "%+.1f")
+                        }
+                        .frame(maxWidth: .infinity)
                     }
 
-                    // Compressor Card
                     fxCard(title: "Compressor", isOn: $fx.compressorEnabled) {
-                        fxSlider("Threshold", value: $fx.compThresholdDb, range: -40...0, unit: "dB")
-                        fxSlider("Ratio", value: $fx.compRatio, range: 1...12, unit: ":1")
-                        fxSlider("Makeup", value: $fx.compMakeupDb, range: 0...15, unit: "dB")
+                        HStack(spacing: 18) {
+                            RotaryKnobView(title: "THRESH", value: $fx.compThresholdDb, range: -40...0, accent: DrAudioTheme.amber, formatString: "%.0f")
+                            RotaryKnobView(title: "RATIO", value: $fx.compRatio, range: 1...12, accent: DrAudioTheme.indigo, formatString: "%.1f")
+                            RotaryKnobView(title: "MAKEUP", value: $fx.compMakeupDb, range: 0...15, accent: DrAudioTheme.playGreen, formatString: "+%.1f")
+                        }
+                        .frame(maxWidth: .infinity)
                     }
 
-                    // Amp & Overdrive Card
                     fxCard(title: "Amp & Cab Sim", isOn: $fx.ampEnabled) {
-                        fxSlider("Drive", value: $fx.ampDrive, range: 0...1, unit: "")
-                        fxSlider("Tone", value: $fx.ampTone, range: 0...1, unit: "")
-                        fxSlider("Level", value: $fx.ampLevel, range: 0...1.5, unit: "")
+                        HStack(spacing: 18) {
+                            RotaryKnobView(title: "DRIVE", value: $fx.ampDrive, range: 0...1, accent: DrAudioTheme.recordRed, formatString: "%.0f%%", displayMultiplier: 100)
+                            RotaryKnobView(title: "TONE", value: $fx.ampTone, range: 0...1, accent: DrAudioTheme.amber, formatString: "%.0f%%", displayMultiplier: 100)
+                            RotaryKnobView(title: "LEVEL", value: $fx.ampLevel, range: 0...1.5, accent: DrAudioTheme.playGreen, formatString: "%.2f")
+                        }
+                        .frame(maxWidth: .infinity)
                     }
 
-                    // Reverb Card
                     fxCard(title: "Studio Reverb", isOn: $fx.reverbEnabled) {
-                        fxSlider("Room", value: $fx.reverbRoomSize, range: 0...1, unit: "")
-                        fxSlider("Damp", value: $fx.reverbDamping, range: 0...1, unit: "")
-                        fxSlider("Wet", value: $fx.reverbWet, range: 0...1, unit: "")
+                        HStack(spacing: 18) {
+                            RotaryKnobView(title: "ROOM", value: $fx.reverbRoomSize, range: 0...1, accent: DrAudioTheme.muteCyan, formatString: "%.0f%%", displayMultiplier: 100)
+                            RotaryKnobView(title: "DAMP", value: $fx.reverbDamping, range: 0...1, accent: DrAudioTheme.indigo, formatString: "%.0f%%", displayMultiplier: 100)
+                            RotaryKnobView(title: "WET", value: $fx.reverbWet, range: 0...1, accent: DrAudioTheme.playGreen, formatString: "%.0f%%", displayMultiplier: 100)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
 
-                    // Delay Card
                     fxCard(title: "Stereo Delay", isOn: $fx.delayEnabled) {
-                        fxSlider("Time", value: $fx.delayMs, range: 40...1000, unit: "ms")
-                        fxSlider("Feedback", value: $fx.delayFeedback, range: 0...0.85, unit: "")
-                        fxSlider("Wet", value: $fx.delayWet, range: 0...1, unit: "")
+                        HStack(spacing: 18) {
+                            RotaryKnobView(title: "TIME ms", value: $fx.delayMs, range: 40...1000, accent: DrAudioTheme.muteCyan, formatString: "%.0f")
+                            RotaryKnobView(title: "FDBK", value: $fx.delayFeedback, range: 0...0.85, accent: DrAudioTheme.indigo, formatString: "%.0f%%", displayMultiplier: 100)
+                            RotaryKnobView(title: "WET", value: $fx.delayWet, range: 0...1, accent: DrAudioTheme.playGreen, formatString: "%.0f%%", displayMultiplier: 100)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
 
-                    // Chorus & Gate & Limiter
                     fxCard(title: "Chorus", isOn: $fx.chorusEnabled) {
-                        fxSlider("Rate", value: $fx.chorusRateHz, range: 0.2...5, unit: "Hz")
-                        fxSlider("Depth", value: $fx.chorusDepth, range: 0...1, unit: "")
-                        fxSlider("Wet", value: $fx.chorusWet, range: 0...1, unit: "")
+                        HStack(spacing: 18) {
+                            RotaryKnobView(title: "RATE Hz", value: $fx.chorusRateHz, range: 0.2...5, accent: DrAudioTheme.indigo, formatString: "%.1f")
+                            RotaryKnobView(title: "DEPTH", value: $fx.chorusDepth, range: 0...1, accent: DrAudioTheme.muteCyan, formatString: "%.0f%%", displayMultiplier: 100)
+                            RotaryKnobView(title: "WET", value: $fx.chorusWet, range: 0...1, accent: DrAudioTheme.playGreen, formatString: "%.0f%%", displayMultiplier: 100)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
 
-                    fxCard(title: "Noise Gate", isOn: $fx.gateEnabled) {
-                        fxSlider("Threshold", value: $fx.gateThresholdDb, range: -70...(-15), unit: "dB")
-                    }
-
-                    fxCard(title: "Brickwall Limiter", isOn: $fx.limiterEnabled) {
-                        fxSlider("Ceiling", value: $fx.limiterCeilingDb, range: -6...0, unit: "dB")
+                    fxCard(title: "Noise Gate & Limiter", isOn: $fx.gateEnabled) {
+                        HStack(spacing: 24) {
+                            RotaryKnobView(title: "GATE dB", value: $fx.gateThresholdDb, range: -70...(-15), accent: DrAudioTheme.amber, formatString: "%.0f")
+                            Toggle("Limiter", isOn: $fx.limiterEnabled)
+                                .tint(DrAudioTheme.playGreen)
+                        }
                     }
                 }
                 .padding()
@@ -105,8 +140,24 @@ struct FXRackEditorView: View {
         }
     }
 
+    private var arrow: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 9))
+            .foregroundColor(DrAudioTheme.textSecondary)
+    }
+
+    private func chainNode(_ title: String, active: Bool) -> some View {
+        Text(title)
+            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(active ? DrAudioTheme.playGreen.opacity(0.22) : DrAudioTheme.panel)
+            .foregroundColor(active ? DrAudioTheme.playGreen : DrAudioTheme.textSecondary)
+            .clipShape(Capsule())
+    }
+
     private func fxCard<Content: View>(title: String, isOn: Binding<Bool>, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Toggle(title, isOn: isOn)
                 .font(.headline)
                 .tint(DrAudioTheme.playGreen)
@@ -117,19 +168,6 @@ struct FXRackEditorView: View {
         .padding()
         .background(DrAudioTheme.surface)
         .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(isOn.wrappedValue ? DrAudioTheme.playGreen.opacity(0.6) : DrAudioTheme.border))
-    }
-
-    private func fxSlider(_ name: String, value: Binding<Float>, range: ClosedRange<Float>, unit: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(name).font(.caption).foregroundColor(DrAudioTheme.textSecondary)
-                Spacer()
-                Text(String(format: "%.2f %@", value.wrappedValue, unit))
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundColor(DrAudioTheme.textPrimary)
-            }
-            Slider(value: value, in: range).tint(DrAudioTheme.indigo)
-        }
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(isOn.wrappedValue ? DrAudioTheme.playGreen.opacity(0.55) : DrAudioTheme.border))
     }
 }

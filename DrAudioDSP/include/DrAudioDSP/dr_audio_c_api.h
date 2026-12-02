@@ -147,6 +147,39 @@ int32_t da_apply_autopitch_wav(
     int32_t preset
 );
 
+/* Offline MIDI, Drum Pattern, and Clip Pitch/Time Processing */
+void da_render_midi_notes_stereo(
+    int32_t preset_id,
+    const DAMidiEvent* events,
+    size_t event_count,
+    double sample_rate,
+    float* out_left,
+    float* out_right,
+    size_t frame_count
+);
+
+void da_render_drum_pattern_stereo(
+    int32_t kit_style,
+    double bpm,
+    float swing,
+    const uint8_t* step_matrix, /* 5 lanes * step_count bytes (0 or 1) */
+    int32_t step_count,
+    double sample_rate,
+    float* out_left,
+    float* out_right,
+    size_t frame_count
+);
+
+void da_pitch_shift_stereo(
+    const float* in_left,
+    const float* in_right,
+    float* out_left,
+    float* out_right,
+    size_t frame_count,
+    double sample_rate,
+    float semitones
+);
+
 #ifdef __cplusplus
 }
 #endif

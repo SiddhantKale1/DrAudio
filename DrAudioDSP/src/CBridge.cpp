@@ -3,6 +3,7 @@
 #include "DrAudioDSP/AutoPitch.hpp"
 #include "DrAudioDSP/Effects.hpp"
 #include "DrAudioDSP/SynthEngine.hpp"
+#include "DrAudioDSP/DrumSampler.hpp"
 #include "DrAudioDSP/Mastering.hpp"
 #include "DrAudioDSP/StemSplitter.hpp"
 #include "DrAudioDSP/AudioToMidi.hpp"
@@ -265,6 +266,168 @@ int32_t da_apply_autopitch_wav(
     buf.left = tuned;
     buf.right = tuned;
     return WavIO::writeStereo16(output_wav_path, buf) ? 1 : 0;
+}
+
+void da_render_midi_notes_stereo(
+    int32_t preset_id,
+    const DAMidiEvent* events,
+    size_t event_count,
+    double sample_rate,
+    float* out_left,
+    float* out_right,
+    size_t frame_count
+) {
+    if (!out_left || !out_right || frame_count == 0) return;
+    std::fill(out_left, out_left + frame_count, 0.0f);
+    std::fill(out_right, out_right + frame_count, 0.0f);
+    if (!events || event_count == 0) return;
+
+    struct EvMsg { size_t frame; bool on; int note; uint8_t vel; };
+    std::vector<EvMsg> msgs;
+    msgs.reserve(event_count * 2);
+    for (size_t i = 0; i < event_count; ++i) {
+        const size_t onF = static_cast<size_t>(std::max(0.0, events[i].start_sec * sample_rate));
+        const size_t offF = static_cast<size_t>(std::max(0.0, (events[i].start_sec + events[i].duration_sec) * sample_rate));
+        msgs.push_back({onF, true, events[i].midi_note, events[i].velocity});
+        msgs.push_back({offF, false, events[i].midi_note, 0});
+    }
+    std::sort(msgs.begin(), msgs.end(), [](const EvMsg& a, const EvMsg& b) { return a.frame < b.frame; });
+
+    SynthEngine synth(sample_rate);
+    synth.setPreset(static_cast<SynthPreset>(preset_id));
+
+    constexpr size_t block = 256;
+    size_t msgIdx = 0;
+    for (size_t pos = 0; pos < frame_count; pos += block) {
+        const size_t len = std::min(block, frame_count - pos);
+        while (msgIdx < msgs.size() && msgs[msgIdx].frame < pos + len) {
+            if (msgs[msgIdx].on) {
+                synth.noteOn(msgs[msgIdx].note, static_cast<float>(msgs[msgIdx].vel) / 127.0f);
+            } else {
+                synth.noteOff(msgs[msgIdx].note);
+            }
+            ++msgIdx;
+        }
+        synth.renderStereo(out_left + pos, out_right + pos, len);
+    }
+}
+
+void da_render_drum_pattern_stereo(
+    int32_t kit_style,
+    double bpm,
+    float swing,
+    const uint8_t* step_matrix,
+    int32_t step_count,
+    double sample_rate,
+    float* out_left,
+    float* out_right,
+    size_t frame_count
+) {
+    if (!out_left || !out_right || frame_count == 0) return;
+    std::fill(out_left, out_left + frame_count, 0.0f);
+    std::fill(out_right, out_right + frame_count, 0.0f);
+    if (!step_matrix || step_count <= 0 || bpm <= 20.0) return;
+
+    DrumSampler sampler(sample_rate);
+    static constexpr DrumVoiceType laneTypes[5] = {
+        DrumVoiceType::Kick,
+        DrumVoiceType::Snare,
+        DrumVoiceType::ClosedHat,
+        DrumVoiceType::OpenHat,
+        DrumVoiceType::Bass808
+    };
+    for (int lane = 0; lane < 5; ++lane) {
+        sampler.loadPadSample(lane, DrumSampler::synthesizeDrumHit(laneTypes[lane], sample_rate, kit_style));
+    }
+
+    const double stepSec = (60.0 / bpm) / 4.0;
+    const double patDurSec = stepSec * static_cast<double>(step_count);
+    const double totalSec = static_cast<double>(frame_count) / sample_rate;
+    const int loops = static_cast<int>(std::ceil(totalSec / std::max(0.1, patDurSec)));
+
+    struct Trig { size_t frame; int lane; };
+    std::vector<Trig> trigs;
+    for (int rep = 0; rep < loops; ++rep) {
+        for (int s = 0; s < step_count; ++s) {
+            const double swingOffset = (s % 2 == 1) ? (stepSec * std::clamp(swing, 0.0f, 0.5f)) : 0.0;
+            const double t = rep * patDurSec + s * stepSec + swingOffset;
+            const size_t f = static_cast<size_t>(t * sample_rate);
+            if (f >= frame_count) break;
+            for (int lane = 0; lane < 5; ++lane) {
+                if (step_matrix[lane * step_count + s] != 0) {
+                    trigs.push_back({f, lane});
+                }
+            }
+        }
+    }
+    std::sort(trigs.begin(), trigs.end(), [](const Trig& a, const Trig& b) { return a.frame < b.frame; });
+
+    constexpr size_t block = 256;
+    size_t idx = 0;
+    for (size_t pos = 0; pos < frame_count; pos += block) {
+        const size_t len = std::min(block, frame_count - pos);
+        while (idx < trigs.size() && trigs[idx].frame < pos + len) {
+            const float pan = (trigs[idx].lane == 2) ? -0.15f : (trigs[idx].lane == 3 ? 0.18f : 0.0f);
+            sampler.triggerPad(trigs[idx].lane, 0.9f, 0.0f, pan);
+            ++idx;
+        }
+        sampler.renderStereo(out_left + pos, out_right + pos, len);
+    }
+}
+
+void da_pitch_shift_stereo(
+    const float* in_left,
+    const float* in_right,
+    float* out_left,
+    float* out_right,
+    size_t frame_count,
+    double sample_rate,
+    float semitones
+) {
+    if (!in_left || !in_right || !out_left || !out_right || frame_count == 0) return;
+    if (std::abs(semitones) < 0.01f) {
+        if (in_left != out_left) std::copy(in_left, in_left + frame_count, out_left);
+        if (in_right != out_right) std::copy(in_right, in_right + frame_count, out_right);
+        return;
+    }
+
+    const float ratio = std::pow(2.0f, std::clamp(semitones, -12.0f, 12.0f) / 12.0f);
+    const size_t ringSize = 8192;
+    const float grainSamples = static_cast<float>(std::clamp(sample_rate * 0.03, 512.0, 2048.0));
+
+    std::vector<float> ringL(ringSize, 0.0f), ringR(ringSize, 0.0f);
+    size_t writePos = 0;
+    float phaseA = 0.0f, phaseB = 0.5f;
+
+    auto readRing = [&](const std::vector<float>& ring, float delay) -> float {
+        float r = static_cast<float>(writePos) - std::clamp(delay, 1.0f, static_cast<float>(ringSize - 4));
+        while (r < 0.0f) r += static_cast<float>(ringSize);
+        size_t i0 = static_cast<size_t>(r) % ringSize;
+        size_t i1 = (i0 + 1) % ringSize;
+        float frac = r - std::floor(r);
+        return ring[i0] * (1.0f - frac) + ring[i1] * frac;
+    };
+
+    const float delta = (1.0f - ratio) / grainSamples;
+    for (size_t i = 0; i < frame_count; ++i) {
+        ringL[writePos] = in_left[i];
+        ringR[writePos] = in_right[i];
+
+        phaseA += delta; phaseB += delta;
+        while (phaseA >= 1.0f) phaseA -= 1.0f;
+        while (phaseA < 0.0f) phaseA += 1.0f;
+        while (phaseB >= 1.0f) phaseB -= 1.0f;
+        while (phaseB < 0.0f) phaseB += 1.0f;
+
+        const float wA = 0.5f * (1.0f - std::cos(kTwoPi * phaseA));
+        const float wB = 0.5f * (1.0f - std::cos(kTwoPi * phaseB));
+        const float dA = 64.0f + phaseA * grainSamples;
+        const float dB = 64.0f + phaseB * grainSamples;
+
+        out_left[i] = readRing(ringL, dA) * wA + readRing(ringL, dB) * wB;
+        out_right[i] = readRing(ringR, dA) * wA + readRing(ringR, dB) * wB;
+        writePos = (writePos + 1) % ringSize;
+    }
 }
 
 } // extern "C"

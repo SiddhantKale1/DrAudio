@@ -15,10 +15,39 @@ struct MasteringView: View {
             DrAudioTheme.canvas.ignoresSafeArea()
             ScrollView {
                 VStack(spacing: 18) {
+                    // Intensity Arc Header + LUFS Readout
+                    VStack(spacing: 12) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(project.mastering.preset.rawValue.uppercased())
+                                    .font(.system(size: 16, weight: .black, design: .monospaced))
+                                    .foregroundColor(DrAudioTheme.amber)
+                                Text("Target Loudness • Measured \(String(format: "%.1f", audioEngine.lastMeasuredLufs)) LUFS")
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundColor(DrAudioTheme.textSecondary)
+                            }
+                            Spacer()
+                            RotaryKnobView(
+                                title: "INTENSITY",
+                                value: Binding(
+                                    get: { Float(project.mastering.intensity) },
+                                    set: { project.mastering.intensity = Int($0.rounded()) }
+                                ),
+                                range: 0...10,
+                                accent: DrAudioTheme.amber,
+                                formatString: "%.0f/10"
+                            )
+                        }
+                    }
+                    .padding()
+                    .background(DrAudioTheme.heroGradient)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(DrAudioTheme.border))
+
                     // Presets
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Mastering Presets")
-                            .font(.subheadline.bold())
+                        Text("MASTERING PRESETS")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .foregroundColor(DrAudioTheme.textSecondary)
 
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
@@ -37,37 +66,17 @@ struct MasteringView: View {
                         }
                     }
 
-                    // 11-Step Intensity
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Intensity (11-Step)")
-                                .font(.headline)
-                            Spacer()
-                            Text("\(project.mastering.intensity) / 10")
-                                .font(.system(.subheadline, design: .monospaced))
-                                .foregroundColor(DrAudioTheme.amber)
-                        }
-                        Slider(
-                            value: Binding(
-                                get: { Double(project.mastering.intensity) },
-                                set: { project.mastering.intensity = Int($0.rounded()) }
-                            ),
-                            in: 0...10,
-                            step: 1
-                        )
-                        .tint(DrAudioTheme.amber)
-                    }
-                    .padding()
-                    .background(DrAudioTheme.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-
-                    // 3-Band Mastering EQ
+                    // 3-Band Mastering EQ Knobs
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("3-Band Mastering EQ")
-                            .font(.headline)
-                        eqRow("Low", value: $project.mastering.eqLowDb)
-                        eqRow("Mid", value: $project.mastering.eqMidDb)
-                        eqRow("High", value: $project.mastering.eqHighDb)
+                        Text("3-BAND MASTERING EQ")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundColor(DrAudioTheme.textSecondary)
+                        HStack(spacing: 20) {
+                            RotaryKnobView(title: "LOW dB", value: $project.mastering.eqLowDb, range: -6...6, accent: DrAudioTheme.playGreen, formatString: "%+.1f")
+                            RotaryKnobView(title: "MID dB", value: $project.mastering.eqMidDb, range: -6...6, accent: DrAudioTheme.indigo, formatString: "%+.1f")
+                            RotaryKnobView(title: "HIGH dB", value: $project.mastering.eqHighDb, range: -6...6, accent: DrAudioTheme.amber, formatString: "%+.1f")
+                        }
+                        .frame(maxWidth: .infinity)
                     }
                     .padding()
                     .background(DrAudioTheme.surface)
@@ -95,7 +104,7 @@ struct MasteringView: View {
 
                     if let url = exportedURL {
                         VStack(spacing: 10) {
-                            Text("Saved locally to Exports:")
+                            Text("Mastered (\(String(format: "%.1f LUFS", audioEngine.lastMeasuredLufs))) • Saved to Exports:")
                                 .font(.caption)
                                 .foregroundColor(DrAudioTheme.playGreen)
                             Text(url.lastPathComponent)
@@ -127,19 +136,6 @@ struct MasteringView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Done") { dismiss() }
             }
-        }
-    }
-
-    private func eqRow(_ label: String, value: Binding<Float>) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(label).font(.caption).foregroundColor(DrAudioTheme.textSecondary)
-                Spacer()
-                Text(String(format: "%+.1f dB", value.wrappedValue))
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundColor(DrAudioTheme.textPrimary)
-            }
-            Slider(value: value, in: -6...6).tint(DrAudioTheme.amber)
         }
     }
 }

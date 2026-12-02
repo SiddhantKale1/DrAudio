@@ -16,7 +16,8 @@ struct StudioView: View {
     @State private var showImportPicker: Bool = false
     @State private var showPaletteSheet: Bool = false
     @State private var showMasteringSheet: Bool = false
-    @State private var exportedFileURL: URL? = nil
+    @State private var showPitchStretchSheet: Bool = false
+    @State private var showTakesSheet: Bool = false
     @State private var tapTimestamps: [Date] = []
     @State private var timelineZoom: CGFloat = 1.0
     @State private var undoStack: [StudioProject] = []
@@ -24,7 +25,7 @@ struct StudioView: View {
     @State private var showMicDeniedAlert: Bool = false
 
     enum StudioViewMode: String, CaseIterable {
-        case timeline = "Timeline"
+        case timeline = "Arrange"
         case mixer = "Mixer"
     }
 
@@ -56,26 +57,29 @@ struct StudioView: View {
     }
 
     var body: some View {
-        ZStack {
-            DrAudioTheme.canvas.ignoresSafeArea()
+        GeometryReader { geo in
+            let headerWidth: CGFloat = geo.size.width < 395 ? 114 : 134
+            ZStack {
+                DrAudioTheme.canvas.ignoresSafeArea()
 
-            VStack(spacing: 0) {
-                topHeaderBar
-                Divider().overlay(DrAudioTheme.border)
+                VStack(spacing: 0) {
+                    topHeaderBar
+                    Divider().overlay(DrAudioTheme.border)
 
-                if viewMode == .timeline {
-                    timelineWorkspace
-                } else {
-                    mixerWorkspace
+                    if viewMode == .timeline {
+                        timelineWorkspace(headerWidth: headerWidth)
+                    } else {
+                        mixerWorkspace
+                    }
+
+                    if let clipId = selectedClipId, let tidx = selectedTrackIndex,
+                       let cidx = project.tracks[tidx].audioClips.firstIndex(where: { $0.id == clipId }) {
+                        floatingClipToolbar(trackIndex: tidx, clipIndex: cidx)
+                    }
+
+                    Divider().overlay(DrAudioTheme.border)
+                    bottomTransportBar(isCompact: geo.size.width < 395)
                 }
-
-                if let clipId = selectedClipId, let tidx = selectedTrackIndex,
-                   let cidx = project.tracks[tidx].audioClips.firstIndex(where: { $0.id == clipId }) {
-                    floatingClipToolbar(trackIndex: tidx, clipIndex: cidx)
-                }
-
-                Divider().overlay(DrAudioTheme.border)
-                bottomTransportBar
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -88,6 +92,7 @@ struct StudioView: View {
                         Text(project.title)
                             .font(.subheadline.bold())
                             .foregroundColor(DrAudioTheme.textPrimary)
+                            .lineLimit(1)
                         Text("\(Int(project.bpm)) BPM • \(project.key.rawValue) \(project.scale.rawValue)")
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundColor(DrAudioTheme.playGreen)
@@ -97,7 +102,7 @@ struct StudioView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button { showMasteringSheet = true } label: {
-                        Label("Master & Export", systemImage: "dial.high.fill")
+                        Label("Master & Export WAV", systemImage: "dial.high.fill")
                     }
                     Button { showPaletteSheet = true } label: {
                         Label("Palette Compatible Loops", systemImage: "sparkles.rectangle.stack")
@@ -105,10 +110,11 @@ struct StudioView: View {
                     Button { showImportPicker = true } label: {
                         Label("Import Audio File", systemImage: "square.and.arrow.down")
                     }
+                    Toggle("Count-In (1 Bar)", isOn: $audioEngine.countInEnabled)
                     Button {
                         projectStore.saveProject(project)
                     } label: {
-                        Label("Save Now", systemImage: "internaldrive")
+                        Label("Save Project", systemImage: "internaldrive")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -125,23 +131,34 @@ struct StudioView: View {
             projectStore.saveProject(project)
         }
         .sheet(isPresented: $showTempoKeyPopover) {
-            tempoAndKeySheet
-                .presentationDetents([.medium])
+            tempoAndKeySheet.presentationDetents([.medium])
         }
         .sheet(isPresented: $showAddTrackSheet) {
-            addTrackSheet
-                .presentationDetents([.medium])
+            addTrackSheet.presentationDetents([.medium])
         }
         .sheet(isPresented: $showMasteringSheet) {
             NavigationStack {
-                MasteringView(project: $project) { url in
-                    exportedFileURL = url
-                }
+                MasteringView(project: $project) { _ in }
             }
         }
         .sheet(isPresented: $showPaletteSheet) {
-            paletteSheet
-                .presentationDetents([.medium, .large])
+            paletteSheet.presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showPitchStretchSheet) {
+            if let tidx = selectedTrackIndex,
+               let cid = selectedClipId,
+               let cidx = project.tracks[tidx].audioClips.firstIndex(where: { $0.id == cid }) {
+                pitchAndStretchSheet(trackIndex: tidx, clipIndex: cidx)
+                    .presentationDetents([.medium])
+            }
+        }
+        .sheet(isPresented: $showTakesSheet) {
+            if let tidx = selectedTrackIndex,
+               let cid = selectedClipId,
+               let cidx = project.tracks[tidx].audioClips.firstIndex(where: { $0.id == cid }) {
+                takesSheet(trackIndex: tidx, clipIndex: cidx)
+                    .presentationDetents([.medium])
+            }
         }
         .sheet(item: $activeEditorSheet) { sheet in
             NavigationStack {
@@ -178,36 +195,43 @@ struct StudioView: View {
     }
 
     private var topHeaderBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Picker("Mode", selection: $viewMode) {
                 ForEach(StudioViewMode.allCases, id: \.self) { m in
                     Text(m.rawValue).tag(m)
                 }
             }
             .pickerStyle(.segmented)
-            .frame(maxWidth: 180)
+            .frame(maxWidth: 160)
 
             Spacer()
 
             Button {
-                performUndo()
+                timelineZoom = max(0.6, timelineZoom - 0.25)
             } label: {
+                Image(systemName: "minus.magnifyingglass")
+                    .frame(minWidth: 32, minHeight: 32)
+            }
+            Button {
+                timelineZoom = min(2.2, timelineZoom + 0.25)
+            } label: {
+                Image(systemName: "plus.magnifyingglass")
+                    .frame(minWidth: 32, minHeight: 32)
+            }
+
+            Button { performUndo() } label: {
                 Image(systemName: "arrow.uturn.backward")
-                    .frame(minWidth: 36, minHeight: 36)
+                    .frame(minWidth: 34, minHeight: 34)
             }
             .disabled(undoStack.isEmpty)
 
-            Button {
-                performRedo()
-            } label: {
+            Button { performRedo() } label: {
                 Image(systemName: "arrow.uturn.forward")
-                    .frame(minWidth: 36, minHeight: 36)
+                    .frame(minWidth: 34, minHeight: 34)
             }
             .disabled(redoStack.isEmpty)
 
-            Button {
-                showMasteringSheet = true
-            } label: {
+            Button { showMasteringSheet = true } label: {
                 Label("Master", systemImage: "wand.and.stars")
                     .font(.caption.bold())
                     .padding(.horizontal, 10)
@@ -217,43 +241,64 @@ struct StudioView: View {
                     .clipShape(Capsule())
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(DrAudioTheme.surface)
     }
 
-    private var timelineWorkspace: some View {
-        ScrollView(.vertical) {
-            VStack(spacing: 8) {
-                // Ruler
+    private func timelineWorkspace(headerWidth: CGFloat) -> some View {
+        let barWidth = 72.0 * Double(timelineZoom)
+        let playheadX = (audioEngine.playheadSeconds * (project.bpm / 60.0) / 4.0) * barWidth
+
+        return ScrollView(.vertical) {
+            VStack(spacing: 0) {
+                // Ruler Row
                 HStack(spacing: 0) {
-                    Text("TRACKS")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundColor(DrAudioTheme.textSecondary)
-                        .frame(width: 126, alignment: .leading)
-                        .padding(.leading, 10)
+                    HStack {
+                        Text("TRACKS")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundColor(DrAudioTheme.textSecondary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(width: headerWidth, height: 32)
+                    .background(DrAudioTheme.panel)
 
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 0) {
-                            ForEach(1...16, id: \.self) { bar in
-                                VStack(alignment: .leading) {
-                                    Text("\(bar)")
-                                        .font(.system(size: 10, design: .monospaced))
-                                        .foregroundColor(DrAudioTheme.textSecondary)
-                                    Rectangle()
-                                        .fill(DrAudioTheme.border)
-                                        .frame(width: 1, height: 10)
+                        ZStack(alignment: .leading) {
+                            HStack(spacing: 0) {
+                                ForEach(1...16, id: \.self) { bar in
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("\(bar)")
+                                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                            .foregroundColor(DrAudioTheme.textSecondary)
+                                        Rectangle()
+                                            .fill(DrAudioTheme.border)
+                                            .frame(width: 1, height: 10)
+                                    }
+                                    .padding(.leading, 4)
+                                    .frame(width: barWidth, height: 32, alignment: .leading)
                                 }
-                                .frame(width: 72 * timelineZoom, alignment: .leading)
                             }
+                            if project.loopEnabled {
+                                let loopStartPx = (project.loopStartBeat / 4.0) * barWidth
+                                let loopWidthPx = max(24.0, ((project.loopEndBeat - project.loopStartBeat) / 4.0) * barWidth)
+                                Rectangle()
+                                    .fill(DrAudioTheme.playGreen.opacity(0.28))
+                                    .frame(width: loopWidthPx, height: 6)
+                                    .offset(x: loopStartPx, y: -13)
+                            }
+                            Rectangle()
+                                .fill(DrAudioTheme.playGreen)
+                                .frame(width: 2, height: 32)
+                                .offset(x: playheadX)
                         }
                     }
                 }
-                .padding(.vertical, 6)
                 .background(DrAudioTheme.panel)
 
                 ForEach(Array(project.tracks.enumerated()), id: \.element.id) { idx, track in
-                    trackRow(index: idx, track: track)
+                    trackRow(index: idx, track: track, headerWidth: headerWidth, barWidth: barWidth, playheadX: playheadX)
                 }
 
                 Button {
@@ -262,37 +307,36 @@ struct StudioView: View {
                     Label("Add Track", systemImage: "plus.circle.fill")
                         .font(.subheadline.bold())
                         .foregroundColor(DrAudioTheme.playGreen)
-                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .frame(maxWidth: .infinity, minHeight: 50)
                         .background(DrAudioTheme.surface)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(DrAudioTheme.border, style: StrokeStyle(lineWidth: 1, dash: [5])))
                 }
-                .padding(.horizontal, 10)
-                .padding(.top, 6)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 12)
             }
-            .padding(.bottom, 16)
         }
     }
 
-    private func trackRow(index: Int, track: StudioTrack) -> some View {
+    private func trackRow(index: Int, track: StudioTrack, headerWidth: CGFloat, barWidth: Double, playheadX: Double) -> some View {
         let isSelected = (selectedTrackId == track.id)
+        let trackColor = Color(hex: track.colorHex)
         return HStack(spacing: 0) {
-            // Left Track Header
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(Color(hex: track.colorHex))
-                        .frame(width: 4, height: 22)
+                HStack(spacing: 5) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(trackColor)
+                        .frame(width: 4, height: 20)
                     Image(systemName: track.type.iconName)
-                        .font(.caption)
-                        .foregroundColor(Color(hex: track.colorHex))
+                        .font(.caption2)
+                        .foregroundColor(trackColor)
                     Text(track.name)
-                        .font(.caption.bold())
+                        .font(.system(size: 12, weight: .bold))
                         .lineLimit(1)
                         .foregroundColor(DrAudioTheme.textPrimary)
                 }
 
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     trackBadgeButton("M", active: track.isMuted, activeColor: DrAudioTheme.muteCyan) {
                         pushUndo()
                         project.tracks[index].isMuted.toggle()
@@ -308,94 +352,139 @@ struct StudioView: View {
                         project.tracks[index].isArmed.toggle()
                     }
                 }
+
+                Slider(value: $project.tracks[index].volume, in: 0...1.2)
+                    .tint(trackColor)
+                    .controlSize(.mini)
             }
             .padding(8)
-            .frame(width: 126, height: 84, alignment: .leading)
-            .background(isSelected ? DrAudioTheme.panel : DrAudioTheme.surface)
+            .frame(width: headerWidth, height: 96, alignment: .leading)
+            .background(isSelected ? DrAudioTheme.surfaceElevated : DrAudioTheme.surface)
             .overlay(Rectangle().stroke(isSelected ? DrAudioTheme.indigo : DrAudioTheme.border, lineWidth: isSelected ? 1.5 : 0.5))
             .onTapGesture {
                 selectedTrackId = track.id
             }
 
-            // Right Timeline Clips Area
             ScrollView(.horizontal, showsIndicators: false) {
                 ZStack(alignment: .leading) {
                     Rectangle()
                         .fill(DrAudioTheme.canvas)
-                        .frame(width: 16 * 72 * timelineZoom, height: 84)
+                        .frame(width: 16 * barWidth, height: 96)
+
+                    // Vertical bar lines
+                    HStack(spacing: 0) {
+                        ForEach(1...16, id: \.self) { _ in
+                            Rectangle()
+                                .fill(Color.clear)
+                                .frame(width: barWidth, height: 96)
+                                .overlay(Rectangle().fill(DrAudioTheme.border.opacity(0.4)).frame(width: 0.5), alignment: .leading)
+                        }
+                    }
 
                     ForEach(track.audioClips) { clip in
-                        let widthPx = max(48.0, (clip.durationSec * (project.bpm / 60.0) / 4.0) * 72.0 * Double(timelineZoom))
-                        let offsetPx = (clip.startTimeSec * (project.bpm / 60.0) / 4.0) * 72.0 * Double(timelineZoom)
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(Color(hex: track.colorHex).opacity(0.35))
-                            .overlay(
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(clip.name)
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundColor(.white)
-                                        .lineLimit(1)
-                                    Text("\(String(format: "%.1fs", clip.durationSec))")
-                                        .font(.system(size: 9, design: .monospaced))
-                                        .foregroundColor(.white.opacity(0.75))
+                        let effDur = clip.durationSec / Double(max(0.5, clip.playbackRate))
+                        let widthPx = max(56.0, (effDur * (project.bpm / 60.0) / 4.0) * barWidth)
+                        let offsetPx = (clip.startTimeSec * (project.bpm / 60.0) / 4.0) * barWidth
+                        ZStack(alignment: .topLeading) {
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(trackColor.opacity(0.24))
+                            WaveformBarsView(seed: abs(clip.id.hashValue % 127), color: trackColor, barCount: max(10, Int(widthPx / 6)))
+                                .padding(.horizontal, 6)
+                                .padding(.top, 22)
+                                .padding(.bottom, 6)
+
+                            HStack(spacing: 4) {
+                                Text(clip.name)
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .lineLimit(1)
+                                if abs(clip.pitchSemitones) >= 0.5 {
+                                    Text("\(clip.pitchSemitones > 0 ? "+" : "")\(Int(clip.pitchSemitones))st")
+                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                        .padding(.horizontal, 4)
+                                        .background(DrAudioTheme.indigo)
+                                        .clipShape(Capsule())
                                 }
-                                .padding(6),
-                                alignment: .topLeading
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(selectedClipId == clip.id ? Color.white : Color(hex: track.colorHex), lineWidth: selectedClipId == clip.id ? 2 : 1)
-                            )
-                            .frame(width: widthPx, height: 70)
-                            .offset(x: offsetPx)
-                            .onTapGesture {
-                                selectedTrackId = track.id
-                                selectedClipId = (selectedClipId == clip.id) ? nil : clip.id
                             }
+                            .padding(.horizontal, 6)
+                            .padding(.top, 4)
+                        }
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(selectedClipId == clip.id ? Color.white : trackColor, lineWidth: selectedClipId == clip.id ? 2 : 1)
+                        )
+                        .frame(width: widthPx, height: 80)
+                        .offset(x: offsetPx)
+                        .onTapGesture {
+                            selectedTrackId = track.id
+                            selectedClipId = (selectedClipId == clip.id) ? nil : clip.id
+                        }
                     }
 
                     ForEach(track.midiClips) { mclip in
-                        let widthPx = max(56.0, (mclip.durationBeats / 4.0) * 72.0 * Double(timelineZoom))
-                        let offsetPx = (mclip.startBeat / 4.0) * 72.0 * Double(timelineZoom)
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(DrAudioTheme.indigo.opacity(0.42))
-                            .overlay(
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(mclip.name)
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundColor(.white)
-                                    Text("\(mclip.notes.count) notes")
-                                        .font(.system(size: 9, design: .monospaced))
-                                        .foregroundColor(.white.opacity(0.8))
-                                }
-                                .padding(6),
-                                alignment: .topLeading
-                            )
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(DrAudioTheme.indigo, lineWidth: 1))
-                            .frame(width: widthPx, height: 70)
-                            .offset(x: offsetPx)
-                            .onTapGesture {
-                                selectedTrackId = track.id
-                                activeEditorSheet = .instrument(track.id)
-                            }
+                        let widthPx = max(64.0, (mclip.durationBeats / 4.0) * barWidth)
+                        let offsetPx = (mclip.startBeat / 4.0) * barWidth
+                        ZStack(alignment: .topLeading) {
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(DrAudioTheme.indigo.opacity(0.28))
+                            MidiPreviewStrip(notes: mclip.notes, totalBeats: mclip.durationBeats, color: DrAudioTheme.playGreen)
+                                .padding(.horizontal, 6)
+                                .padding(.top, 20)
+                                .padding(.bottom, 6)
+                            Text(mclip.name)
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.top, 4)
+                        }
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(DrAudioTheme.indigo, lineWidth: 1))
+                        .frame(width: widthPx, height: 80)
+                        .offset(x: offsetPx)
+                        .onTapGesture {
+                            selectedTrackId = track.id
+                            activeEditorSheet = .instrument(track.id)
+                        }
                     }
 
                     if track.type == .drumMachine {
                         let activeSteps = track.drumPattern.steps.flatMap { $0 }.filter { $0 }.count
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(DrAudioTheme.amber.opacity(0.28))
-                            .overlay(
-                                Text("Drum Pattern • \(activeSteps) hits")
-                                    .font(.caption.bold())
-                                    .foregroundColor(.white)
-                            )
-                            .frame(width: 240, height: 70)
-                            .padding(.leading, 4)
-                            .onTapGesture {
-                                selectedTrackId = track.id
-                                activeEditorSheet = .drumMachine(track.id)
+                        ZStack(alignment: .topLeading) {
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(DrAudioTheme.amber.opacity(0.22))
+                            VStack(spacing: 4) {
+                                ForEach(0..<min(5, track.drumPattern.steps.count), id: \.self) { lane in
+                                    HStack(spacing: 3) {
+                                        ForEach(0..<min(16, track.drumPattern.steps[lane].count), id: \.self) { st in
+                                            RoundedRectangle(cornerRadius: 1.5)
+                                                .fill(track.drumPattern.steps[lane][st] ? DrAudioTheme.amber : DrAudioTheme.panel)
+                                                .frame(height: 6)
+                                        }
+                                    }
+                                }
                             }
+                            .padding(.horizontal, 8)
+                            .padding(.top, 24)
+
+                            Text("Drums • \(activeSteps) hits")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.top, 4)
+                        }
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(DrAudioTheme.amber, lineWidth: 1))
+                        .frame(width: max(180, barWidth * 2), height: 80)
+                        .padding(.leading, 4)
+                        .onTapGesture {
+                            selectedTrackId = track.id
+                            activeEditorSheet = .drumMachine(track.id)
+                        }
                     }
+
+                    // Playhead Line
+                    Rectangle()
+                        .fill(DrAudioTheme.playGreen)
+                        .frame(width: 2, height: 96)
+                        .offset(x: playheadX)
                 }
             }
         }
@@ -405,11 +494,12 @@ struct StudioView: View {
     private func trackBadgeButton(_ title: String, active: Bool, activeColor: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .frame(width: 30, height: 28)
+                .font(.system(size: 10, weight: .black, design: .monospaced))
+                .frame(width: 28, height: 24)
                 .background(active ? activeColor : DrAudioTheme.canvas)
                 .foregroundColor(active ? .black : DrAudioTheme.textSecondary)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(DrAudioTheme.border, lineWidth: 0.5))
         }
     }
 
@@ -417,28 +507,34 @@ struct StudioView: View {
         ScrollView(.horizontal, showsIndicators: true) {
             HStack(spacing: 12) {
                 ForEach(Array(project.tracks.enumerated()), id: \.element.id) { idx, track in
+                    let trackColor = Color(hex: track.colorHex)
                     VStack(spacing: 12) {
                         Text(track.name)
                             .font(.caption.bold())
                             .lineLimit(1)
                             .foregroundColor(DrAudioTheme.textPrimary)
 
-                        Text(String(format: "Pan %.2f", track.pan))
-                            .font(.system(size: 10, design: .monospaced))
-                            .foregroundColor(DrAudioTheme.textSecondary)
-                        Slider(value: $project.tracks[idx].pan, in: -1...1)
-                            .tint(DrAudioTheme.indigo)
+                        RotaryKnobView(
+                            title: "PAN",
+                            value: $project.tracks[idx].pan,
+                            range: -1...1,
+                            accent: DrAudioTheme.indigo,
+                            formatString: "%+.1f"
+                        )
 
-                        VStack {
+                        HStack(spacing: 10) {
+                            PeakMeterBar(level: audioEngine.isPlaying && !track.isMuted ? min(1.0, track.volume * audioEngine.masterPeakLevel) : 0.0, vertical: true)
+                                .frame(width: 10, height: 150)
+
                             Slider(value: $project.tracks[idx].volume, in: 0...1.2)
                                 .rotationEffect(.degrees(-90))
                                 .frame(width: 140, height: 40)
-                                .tint(Color(hex: track.colorHex))
+                                .tint(trackColor)
+                                .frame(width: 40, height: 150)
                         }
-                        .frame(height: 150)
 
                         Text("\(Int(track.volume * 100))%")
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .foregroundColor(DrAudioTheme.textPrimary)
 
                         HStack(spacing: 8) {
@@ -454,16 +550,17 @@ struct StudioView: View {
                             activeEditorSheet = .fxRack(track.id)
                         }
                         .font(.caption.bold())
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
                         .background(DrAudioTheme.panel)
+                        .foregroundColor(.white)
                         .clipShape(Capsule())
                     }
                     .padding(12)
-                    .frame(width: 128)
+                    .frame(width: 136)
                     .background(DrAudioTheme.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(DrAudioTheme.border))
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(DrAudioTheme.border))
                 }
             }
             .padding()
@@ -473,7 +570,7 @@ struct StudioView: View {
     private func floatingClipToolbar(trackIndex: Int, clipIndex: Int) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                Button("Split") {
+                clipActionChip("Split", icon: "scissors") {
                     pushUndo()
                     var orig = project.tracks[trackIndex].audioClips[clipIndex]
                     let splitOffset = max(0.25, orig.durationSec * 0.5)
@@ -488,7 +585,32 @@ struct StudioView: View {
                     project.tracks[trackIndex].audioClips.insert(second, at: clipIndex + 1)
                     projectStore.saveProject(project)
                 }
-                Button("Duplicate") {
+
+                clipActionChip("Pitch/Stretch", icon: "tuningfork") {
+                    showPitchStretchSheet = true
+                }
+
+                clipActionChip("Takes (\(project.tracks[trackIndex].audioClips[clipIndex].takes.count))", icon: "square.stack") {
+                    showTakesSheet = true
+                }
+
+                clipActionChip("Audio→MIDI", icon: "pianokeys") {
+                    let clip = project.tracks[trackIndex].audioClips[clipIndex]
+                    let url = projectStore.resolveAudioURL(projectId: project.id, relativePath: clip.relativeAudioPath)
+                    let notes = StemSplitterService.convertAudioToMidi(inputURL: url, bpm: project.bpm)
+                    pushUndo()
+                    let midiTrack = StudioTrack(
+                        name: "\(clip.name) MIDI",
+                        type: .instrument,
+                        colorHex: DrAudioTheme.trackColors[4],
+                        midiClips: [MidiClip(name: "Converted MIDI", startBeat: 0, durationBeats: 8, notes: notes)]
+                    )
+                    project.tracks.append(midiTrack)
+                    selectedClipId = nil
+                    projectStore.saveProject(project)
+                }
+
+                clipActionChip("Duplicate", icon: "plus.square.on.square") {
                     pushUndo()
                     var dup = project.tracks[trackIndex].audioClips[clipIndex]
                     dup.id = UUID()
@@ -496,61 +618,52 @@ struct StudioView: View {
                     project.tracks[trackIndex].audioClips.append(dup)
                     projectStore.saveProject(project)
                 }
-                Button("Audio→MIDI") {
-                    let clip = project.tracks[trackIndex].audioClips[clipIndex]
-                    let url = projectStore.resolveAudioURL(projectId: project.id, relativePath: clip.relativeAudioPath)
-                    let notes = StemSplitterService.convertAudioToMidi(inputURL: url, bpm: project.bpm)
-                    pushUndo()
-                    var midiTrack = StudioTrack(
-                        name: "\(clip.name) MIDI",
-                        type: .instrument,
-                        colorHex: DrAudioTheme.trackColors[4],
-                        midiClips: [MidiClip(name: "Converted MIDI", startBeat: 0, durationBeats: 8, notes: notes)]
-                    )
-                    midiTrack.isArmed = false
-                    project.tracks.append(midiTrack)
-                    selectedClipId = nil
-                    projectStore.saveProject(project)
-                }
-                Button("Delete", role: .destructive) {
+
+                clipActionChip("Delete", icon: "trash", isDestructive: true) {
                     pushUndo()
                     project.tracks[trackIndex].audioClips.remove(at: clipIndex)
                     selectedClipId = nil
                     projectStore.saveProject(project)
                 }
             }
-            .font(.caption.bold())
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
         .background(DrAudioTheme.panel)
     }
 
-    private var bottomTransportBar: some View {
+    private func clipActionChip(_ title: String, icon: String, isDestructive: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.caption.bold())
+                .padding(.horizontal, 10)
+                .frame(minHeight: 34)
+                .background(isDestructive ? DrAudioTheme.recordRed.opacity(0.2) : DrAudioTheme.surface)
+                .foregroundColor(isDestructive ? DrAudioTheme.recordRed : DrAudioTheme.textPrimary)
+                .clipShape(Capsule())
+        }
+    }
+
+    private func bottomTransportBar(isCompact: Bool) -> some View {
         VStack(spacing: 8) {
-            // Selected track quick tool pills
             if let idx = selectedTrackIndex {
                 let track = project.tracks[idx]
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        Button {
-                            activeEditorSheet = .autoPitch(track.id)
-                        } label: {
+                        Button { activeEditorSheet = .autoPitch(track.id) } label: {
                             Label("AutoPitch", systemImage: "waveform.and.mic")
                                 .font(.caption.bold())
                                 .padding(.horizontal, 12)
-                                .frame(minHeight: 36)
+                                .frame(minHeight: 34)
                                 .background(track.autoPitch.enabled ? DrAudioTheme.indigo : DrAudioTheme.panel)
                                 .foregroundColor(.white)
                                 .clipShape(Capsule())
                         }
-                        Button {
-                            activeEditorSheet = .fxRack(track.id)
-                        } label: {
+                        Button { activeEditorSheet = .fxRack(track.id) } label: {
                             Label("FX & Amp", systemImage: "slider.horizontal.below.rectangle")
                                 .font(.caption.bold())
                                 .padding(.horizontal, 12)
-                                .frame(minHeight: 36)
+                                .frame(minHeight: 34)
                                 .background(DrAudioTheme.panel)
                                 .foregroundColor(.white)
                                 .clipShape(Capsule())
@@ -563,24 +676,24 @@ struct StudioView: View {
                             default: activeEditorSheet = .instrument(track.id)
                             }
                         } label: {
-                            Label("Editor", systemImage: track.type.iconName)
+                            Label(track.type == .voice ? "Keys" : "Editor", systemImage: track.type.iconName)
                                 .font(.caption.bold())
                                 .padding(.horizontal, 12)
-                                .frame(minHeight: 36)
+                                .frame(minHeight: 34)
                                 .background(DrAudioTheme.panel)
                                 .foregroundColor(DrAudioTheme.playGreen)
                                 .clipShape(Capsule())
                         }
+                        Spacer(minLength: 8)
+                        PeakMeterBar(level: audioEngine.masterPeakLevel)
+                            .frame(width: 70, height: 10)
                     }
                     .padding(.horizontal, 12)
                 }
             }
 
-            // Transport controls
-            HStack(spacing: 14) {
-                Button {
-                    audioEngine.playheadSeconds = 0
-                } label: {
+            HStack(spacing: isCompact ? 8 : 14) {
+                Button { audioEngine.playheadSeconds = 0 } label: {
                     Image(systemName: "backward.end.fill")
                         .font(.title3)
                         .frame(minWidth: 44, minHeight: 44)
@@ -624,21 +737,128 @@ struct StudioView: View {
                 } label: {
                     Image(systemName: "repeat")
                         .font(.title3)
-                        .frame(minWidth: 44, minHeight: 44)
+                        .frame(minWidth: 40, minHeight: 44)
                         .foregroundColor(project.loopEnabled ? DrAudioTheme.playGreen : DrAudioTheme.textSecondary)
+                }
+
+                Button {
+                    audioEngine.metronomeEnabled.toggle()
+                } label: {
+                    Image(systemName: "metronome.fill")
+                        .font(.title3)
+                        .frame(minWidth: 40, minHeight: 44)
+                        .foregroundColor(audioEngine.metronomeEnabled ? DrAudioTheme.amber : DrAudioTheme.textSecondary)
                 }
 
                 Spacer()
 
-                Text(String(format: "%05.2fs", audioEngine.playheadSeconds))
-                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                    .foregroundColor(DrAudioTheme.textPrimary)
+                Text(audioEngine.isCountInActive ? "COUNT" : String(format: "%05.2fs", audioEngine.playheadSeconds))
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundColor(audioEngine.isCountInActive ? DrAudioTheme.amber : DrAudioTheme.textPrimary)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 10)
             .padding(.bottom, 6)
         }
         .padding(.top, 8)
         .background(DrAudioTheme.surface)
+    }
+
+    private func pitchAndStretchSheet(trackIndex: Int, clipIndex: Int) -> some View {
+        ZStack {
+            DrAudioTheme.canvas.ignoresSafeArea()
+            VStack(spacing: 18) {
+                Text("Clip Pitch & Time-Stretch")
+                    .font(.title3.bold())
+                    .foregroundColor(DrAudioTheme.textPrimary)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Pitch Transpose")
+                        Spacer()
+                        Text("\(Int(project.tracks[trackIndex].audioClips[clipIndex].pitchSemitones)) semitones")
+                            .font(.system(.subheadline, design: .monospaced))
+                            .foregroundColor(DrAudioTheme.indigo)
+                    }
+                    Slider(value: $project.tracks[trackIndex].audioClips[clipIndex].pitchSemitones, in: -12...12, step: 1)
+                        .tint(DrAudioTheme.indigo)
+                }
+                .padding()
+                .background(DrAudioTheme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Playback Speed")
+                        Spacer()
+                        Text(String(format: "%.2fx", project.tracks[trackIndex].audioClips[clipIndex].playbackRate))
+                            .font(.system(.subheadline, design: .monospaced))
+                            .foregroundColor(DrAudioTheme.playGreen)
+                    }
+                    Slider(value: $project.tracks[trackIndex].audioClips[clipIndex].playbackRate, in: 0.5...2.0, step: 0.05)
+                        .tint(DrAudioTheme.playGreen)
+                }
+                .padding()
+                .background(DrAudioTheme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                Button("Reset to Original") {
+                    project.tracks[trackIndex].audioClips[clipIndex].pitchSemitones = 0
+                    project.tracks[trackIndex].audioClips[clipIndex].playbackRate = 1.0
+                    projectStore.saveProject(project)
+                }
+                .foregroundColor(DrAudioTheme.textSecondary)
+
+                Spacer()
+            }
+            .padding()
+        }
+    }
+
+    private func takesSheet(trackIndex: Int, clipIndex: Int) -> some View {
+        let clip = project.tracks[trackIndex].audioClips[clipIndex]
+        return ZStack {
+            DrAudioTheme.canvas.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Recorded Takes (\(clip.takes.count))")
+                    .font(.title3.bold())
+                    .foregroundColor(DrAudioTheme.textPrimary)
+
+                if clip.takes.isEmpty {
+                    Text("Only one take recorded on this clip so far. Record again at the same position to layer additional takes.")
+                        .font(.subheadline)
+                        .foregroundColor(DrAudioTheme.textSecondary)
+                } else {
+                    List(clip.takes) { take in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(take.name).font(.headline).foregroundColor(DrAudioTheme.textPrimary)
+                                Text(String(format: "%.2fs", take.durationSeconds))
+                                    .font(.caption.monospaced())
+                                    .foregroundColor(DrAudioTheme.textSecondary)
+                            }
+                            Spacer()
+                            Button("Preview") {
+                                let url = projectStore.resolveAudioURL(projectId: project.id, relativePath: take.relativeAudioPath)
+                                audioEngine.previewSingleFile(url: url)
+                            }
+                            .buttonStyle(.bordered)
+                            Button(clip.relativeAudioPath == take.relativeAudioPath ? "Active" : "Use") {
+                                project.tracks[trackIndex].audioClips[clipIndex].relativeAudioPath = take.relativeAudioPath
+                                project.tracks[trackIndex].audioClips[clipIndex].durationSec = take.durationSeconds
+                                projectStore.saveProject(project)
+                                showTakesSheet = false
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(clip.relativeAudioPath == take.relativeAudioPath ? DrAudioTheme.playGreen : DrAudioTheme.indigo)
+                        }
+                        .listRowBackground(DrAudioTheme.surface)
+                    }
+                    .scrollContentBackground(.hidden)
+                }
+                Spacer()
+            }
+            .padding()
+        }
     }
 
     @ViewBuilder
@@ -749,13 +969,10 @@ struct StudioView: View {
                         showAddTrackSheet = false
                     } label: {
                         HStack {
-                            Image(systemName: type.iconName)
-                                .foregroundColor(DrAudioTheme.playGreen)
-                            Text(type.rawValue)
-                                .foregroundColor(DrAudioTheme.textPrimary)
+                            Image(systemName: type.iconName).foregroundColor(DrAudioTheme.playGreen)
+                            Text(type.rawValue).foregroundColor(DrAudioTheme.textPrimary)
                             Spacer()
-                            Image(systemName: "plus")
-                                .foregroundColor(DrAudioTheme.textSecondary)
+                            Image(systemName: "plus").foregroundColor(DrAudioTheme.textSecondary)
                         }
                         .padding()
                         .background(DrAudioTheme.surface)

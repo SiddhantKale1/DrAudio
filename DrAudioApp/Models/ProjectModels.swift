@@ -129,6 +129,8 @@ struct AudioClip: Codable, Identifiable, Equatable, Hashable {
     var fadeInSec: Double = 0.01
     var fadeOutSec: Double = 0.01
     var gain: Float = 1.0
+    var pitchSemitones: Float = 0.0
+    var playbackRate: Float = 1.0
     var takes: [TakeClip] = []
 }
 

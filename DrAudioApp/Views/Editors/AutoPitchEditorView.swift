@@ -4,6 +4,20 @@ struct AutoPitchEditorView: View {
     @Binding var settings: AutoPitchSettings
     @Environment(\.dismiss) var dismiss
 
+    private let noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+
+    private func scaleContains(semitone: Int) -> Bool {
+        let rel = (semitone - settings.rootKey.semitoneIndex + 12) % 12
+        switch settings.scale {
+        case .chromatic: return true
+        case .major: return [0, 2, 4, 5, 7, 9, 11].contains(rel)
+        case .minor: return [0, 2, 3, 5, 7, 8, 10].contains(rel)
+        case .pentatonicMajor: return [0, 2, 4, 7, 9].contains(rel)
+        case .pentatonicMinor: return [0, 3, 5, 7, 10].contains(rel)
+        case .dorian: return [0, 2, 3, 5, 7, 9, 10].contains(rel)
+        }
+    }
+
     var body: some View {
         ZStack {
             DrAudioTheme.canvas.ignoresSafeArea()
@@ -13,13 +27,54 @@ struct AutoPitchEditorView: View {
                         .font(.headline)
                         .padding()
                         .background(DrAudioTheme.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(settings.enabled ? DrAudioTheme.indigo : DrAudioTheme.border))
                         .tint(DrAudioTheme.indigo)
+
+                    // Circular Interactive Note Wheel
+                    ZStack {
+                        Circle()
+                            .stroke(DrAudioTheme.border, lineWidth: 2)
+                            .frame(width: 210, height: 210)
+
+                        VStack(spacing: 2) {
+                            Text(settings.rootKey.rawValue)
+                                .font(.system(size: 36, weight: .black, design: .rounded))
+                                .foregroundColor(DrAudioTheme.textPrimary)
+                            Text(settings.scale.rawValue.uppercased())
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .foregroundColor(DrAudioTheme.playGreen)
+                        }
+
+                        ForEach(0..<12, id: \.self) { idx in
+                            let angle = Double(idx) * (360.0 / 12.0) - 90.0
+                            let rad = angle * Double.pi / 180.0
+                            let r: Double = 94
+                            let active = scaleContains(semitone: idx)
+                            let isRoot = (idx == settings.rootKey.semitoneIndex)
+                            Button {
+                                settings.rootKey = MusicalKey.allCases[idx]
+                            } label: {
+                                Text(noteNames[idx])
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .frame(width: 34, height: 34)
+                                    .background(isRoot ? DrAudioTheme.indigo : (active ? DrAudioTheme.playGreen.opacity(0.25) : DrAudioTheme.panel))
+                                    .foregroundColor(isRoot ? .white : (active ? DrAudioTheme.playGreen : DrAudioTheme.textSecondary))
+                                    .clipShape(Circle())
+                                    .overlay(Circle().stroke(isRoot ? Color.white : DrAudioTheme.border, lineWidth: isRoot ? 1.5 : 0.5))
+                            }
+                            .offset(x: CGFloat(cos(rad) * r), y: CGFloat(sin(rad) * r))
+                        }
+                    }
+                    .frame(height: 240)
+                    .frame(maxWidth: .infinity)
+                    .background(DrAudioTheme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
 
                     // Presets
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Vocal Style Presets")
-                            .font(.subheadline.bold())
+                        Text("VOCAL STYLE PRESETS")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .foregroundColor(DrAudioTheme.textSecondary)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
@@ -44,42 +99,42 @@ struct AutoPitchEditorView: View {
                         }
                     }
 
-                    // Key & Scale
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading) {
-                            Text("Root Key").font(.caption).foregroundColor(DrAudioTheme.textSecondary)
-                            Picker("Key", selection: $settings.rootKey) {
-                                ForEach(MusicalKey.allCases) { k in Text(k.rawValue).tag(k) }
-                            }
-                            .pickerStyle(.menu)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                        .background(DrAudioTheme.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                        VStack(alignment: .leading) {
-                            Text("Scale").font(.caption).foregroundColor(DrAudioTheme.textSecondary)
-                            Picker("Scale", selection: $settings.scale) {
-                                ForEach(MusicalScale.allCases) { s in Text(s.rawValue).tag(s) }
-                            }
-                            .pickerStyle(.menu)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                        .background(DrAudioTheme.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    // Scale Selector
+                    Picker("Scale", selection: $settings.scale) {
+                        ForEach(MusicalScale.allCases) { s in Text(s.rawValue).tag(s) }
                     }
+                    .pickerStyle(.segmented)
 
-                    // Sliders
-                    VStack(spacing: 16) {
-                        sliderRow(title: "Retune Speed", valueLabel: "\(Int(settings.retuneSpeedMs)) ms", value: $settings.retuneSpeedMs, range: 0...200)
-                        sliderRow(title: "Humanize", valueLabel: "\(Int(settings.humanize * 100))%", value: $settings.humanize, range: 0...1)
-                        sliderRow(title: "Wet Mix", valueLabel: "\(Int(settings.mix * 100))%", value: $settings.mix, range: 0...1)
+                    // Rotary Knobs
+                    HStack(spacing: 18) {
+                        RotaryKnobView(
+                            title: "RETUNE (ms)",
+                            value: $settings.retuneSpeedMs,
+                            range: 0...200,
+                            accent: DrAudioTheme.indigo,
+                            formatString: "%.0f"
+                        )
+                        RotaryKnobView(
+                            title: "HUMANIZE",
+                            value: $settings.humanize,
+                            range: 0...1,
+                            accent: DrAudioTheme.amber,
+                            formatString: "%.0f%%",
+                            displayMultiplier: 100
+                        )
+                        RotaryKnobView(
+                            title: "WET MIX",
+                            value: $settings.mix,
+                            range: 0...1,
+                            accent: DrAudioTheme.playGreen,
+                            formatString: "%.0f%%",
+                            displayMultiplier: 100
+                        )
                     }
+                    .frame(maxWidth: .infinity)
                     .padding()
                     .background(DrAudioTheme.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
                 }
                 .padding()
             }
@@ -89,17 +144,6 @@ struct AutoPitchEditorView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Done") { dismiss() }
             }
-        }
-    }
-
-    private func sliderRow(title: String, valueLabel: String, value: Binding<Float>, range: ClosedRange<Float>) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title).font(.subheadline.bold()).foregroundColor(DrAudioTheme.textPrimary)
-                Spacer()
-                Text(valueLabel).font(.system(.caption, design: .monospaced)).foregroundColor(DrAudioTheme.playGreen)
-            }
-            Slider(value: value, in: range).tint(DrAudioTheme.indigo)
         }
     }
 }

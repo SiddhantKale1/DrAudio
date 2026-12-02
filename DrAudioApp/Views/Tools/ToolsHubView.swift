@@ -13,7 +13,7 @@ struct ToolsHubView: View {
                     NavigationLink {
                         TunerAndMetronomeView()
                     } label: {
-                        toolRow(icon: "tuningfork", color: DrAudioTheme.playGreen, title: "Instrument Tuner", subtitle: "Real-time YIN pitch & cents gauge")
+                        toolRow(icon: "tuningfork", color: DrAudioTheme.playGreen, title: "Tuner & Metronome", subtitle: "YIN pitch arc gauge, tap tempo & click")
                     }
 
                     NavigationLink {

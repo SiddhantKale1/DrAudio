@@ -187,6 +187,30 @@ void testMixEngineAndWavIO() {
     std::cout << "[PASS] MixEngine & WavIO Roundtrip\n";
 }
 
+void testCBridgeMidiDrumAndPitchShift() {
+    const double sr = 48000.0;
+    const size_t frames = 24000;
+    std::vector<float> l(frames), r(frames);
+
+    DAMidiEvent ev{0.0, 0.35, 60, 110};
+    da_render_midi_notes_stereo(0, &ev, 1, sr, l.data(), r.data(), frames);
+    assert(rmsOf(l) > 0.02f);
+
+    std::vector<uint8_t> steps(5 * 16, 0);
+    steps[0 * 16 + 0] = 1; // Kick on step 0
+    steps[1 * 16 + 4] = 1; // Snare on step 4
+    da_render_drum_pattern_stereo(0, 120.0, 0.1f, steps.data(), 16, sr, l.data(), r.data(), frames);
+    assert(rmsOf(l) > 0.02f);
+
+    auto a4 = makeSine(440.0f, sr, 0.5, 0.5f);
+    std::vector<float> outL(a4.size()), outR(a4.size());
+    da_pitch_shift_stereo(a4.data(), a4.data(), outL.data(), outR.data(), a4.size(), sr, 12.0f);
+    auto pr = PitchDetector::detectYIN(outL.data() + 8000, 2048, sr);
+    assert(pr.confidence > 0.7f);
+    assert(std::abs(pr.frequencyHz - 880.0f) < 25.0f);
+    std::cout << "[PASS] CBridge MIDI, DrumPattern & PitchShift (440 Hz +12st -> " << pr.frequencyHz << " Hz)\n";
+}
+
 } // namespace
 
 int main() {
@@ -197,6 +221,7 @@ int main() {
     testMasteringAndLufs();
     testStemSplitterAndAudioToMidi();
     testMixEngineAndWavIO();
+    testCBridgeMidiDrumAndPitchShift();
     std::cout << "\nALL DR AUDIO DSP TESTS PASSED!\n";
     return 0;
 }
