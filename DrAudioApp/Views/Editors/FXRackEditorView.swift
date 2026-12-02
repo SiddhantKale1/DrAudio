@@ -1,8 +1,11 @@
 import SwiftUI
 
 struct FXRackEditorView: View {
+    @EnvironmentObject var audioEngine: AudioEngineManager
     @Binding var fx: TrackFXSettings
     @Binding var autoPitch: AutoPitchSettings
+    var onPreviewTrack: (() -> Void)? = nil
+    var onApplyChanges: (() -> Void)? = nil
     @Environment(\.dismiss) var dismiss
 
     @State private var smartPrompt: String = ""
@@ -14,6 +17,25 @@ struct FXRackEditorView: View {
             DrAudioTheme.canvas.ignoresSafeArea()
             ScrollView {
                 VStack(spacing: 16) {
+                    if let onPreviewTrack {
+                        HStack(spacing: 10) {
+                            Button {
+                                if audioEngine.isPlaying {
+                                    audioEngine.stopPlayback()
+                                } else {
+                                    onApplyChanges?()
+                                    onPreviewTrack()
+                                }
+                            } label: {
+                                Label(audioEngine.isPlaying ? "Stop Preview" : "Preview Track with FX", systemImage: audioEngine.isPlaying ? "stop.fill" : "play.fill")
+                                    .font(.subheadline.bold())
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(audioEngine.isPlaying ? DrAudioTheme.recordRed : DrAudioTheme.playGreen)
+                                    .foregroundColor(.black)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                            }
+                        }
+                    }
                     // Signal Chain Overview Strip
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
@@ -196,9 +218,18 @@ struct FXRackEditorView: View {
             }
         }
         .navigationTitle("FX & Amp Rack")
+        .onChange(of: fx) { _, _ in
+            onApplyChanges?()
+        }
+        .onDisappear {
+            onApplyChanges?()
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") { dismiss() }
+                Button("Done") {
+                    onApplyChanges?()
+                    dismiss()
+                }
             }
         }
     }

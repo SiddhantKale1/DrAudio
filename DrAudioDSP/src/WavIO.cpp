@@ -50,6 +50,7 @@ bool WavIO::readStereo(const std::string& path, StereoBuffer& outBuffer) {
     }
 
     uint16_t audioFormat = 0;
+    uint16_t subFormatCode = 0;
     uint16_t numChannels = 0;
     uint32_t sampleRate = 0;
     uint16_t bitsPerSample = 0;
@@ -69,6 +70,9 @@ bool WavIO::readStereo(const std::string& path, StereoBuffer& outBuffer) {
             numChannels = readU16(raw.data() + payload + 2);
             sampleRate = readU32(raw.data() + payload + 4);
             bitsPerSample = readU16(raw.data() + payload + 14);
+            if (audioFormat == 0xFFFE && chunkSize >= 26) {
+                subFormatCode = readU16(raw.data() + payload + 24);
+            }
         } else if (std::memcmp(hdr, "data", 4) == 0) {
             dataOffset = payload;
             dataSize = chunkSize;
@@ -76,6 +80,7 @@ bool WavIO::readStereo(const std::string& path, StereoBuffer& outBuffer) {
         pos = payload + chunkSize + (chunkSize & 1u);
     }
 
+    const uint16_t effFormat = (audioFormat == 0xFFFE && subFormatCode != 0) ? subFormatCode : audioFormat;
     if (dataOffset == 0 || dataSize == 0 || numChannels == 0 || sampleRate == 0) {
         return false;
     }
@@ -91,16 +96,16 @@ bool WavIO::readStereo(const std::string& path, StereoBuffer& outBuffer) {
     for (size_t i = 0; i < totalFrames; ++i) {
         auto readChan = [&](size_t ch) -> float {
             const uint8_t* p = ptr + (i * numChannels + ch) * bytesPerSample;
-            if (audioFormat == 1 && bitsPerSample == 16) {
+            if ((effFormat == 1 || audioFormat == 0xFFFE) && bitsPerSample == 16) {
                 int16_t s = static_cast<int16_t>(readU16(p));
                 return static_cast<float>(s) / 32768.0f;
             }
-            if (audioFormat == 1 && bitsPerSample == 24) {
+            if ((effFormat == 1 || audioFormat == 0xFFFE) && bitsPerSample == 24) {
                 int32_t v = static_cast<int32_t>(p[0]) | (static_cast<int32_t>(p[1]) << 8) | (static_cast<int32_t>(p[2]) << 16);
                 if (v & 0x800000) v |= ~0xFFFFFF;
                 return static_cast<float>(v) / 8388608.0f;
             }
-            if (audioFormat == 3 && bitsPerSample == 32) {
+            if (effFormat == 3 && bitsPerSample == 32) {
                 float f = 0.0f;
                 std::memcpy(&f, p, 4);
                 return f;

@@ -3,6 +3,7 @@
 #include <complex>
 #include <vector>
 #include <algorithm>
+#include <array>
 
 namespace draudio {
 
@@ -57,6 +58,10 @@ StemOutputs StemSplitter::split4Stems(const StereoBuffer& mix) {
     constexpr size_t fftSize = 2048;
     constexpr size_t hopSize = 512;
     constexpr size_t bins = fftSize / 2 + 1;
+    constexpr int timeRadius = 4;
+    constexpr int freqRadius = 4;
+    constexpr size_t winFrames = 2 * timeRadius + 1; // 9 frames in memory at once (<1 MB total!)
+    constexpr float normFactor = 2.0f / 3.0f;        // Hann 75% overlap OLA normalization
 
     std::vector<float> win(fftSize);
     for (size_t i = 0; i < fftSize; ++i) {
@@ -64,59 +69,77 @@ StemOutputs StemSplitter::split4Stems(const StereoBuffer& mix) {
     }
 
     const size_t numFrames = (N + hopSize - 1) / hopSize + 1;
-    std::vector<std::vector<Complex>> specL(numFrames, std::vector<Complex>(fftSize));
-    std::vector<std::vector<Complex>> specR(numFrames, std::vector<Complex>(fftSize));
-    std::vector<std::vector<float>> magMid(numFrames, std::vector<float>(bins, 0.0f));
+    const float binHz = static_cast<float>(mix.sampleRate) / static_cast<float>(fftSize);
 
-    for (size_t f = 0; f < numFrames; ++f) {
-        const size_t start = f * hopSize;
+    // 9-frame sliding ring buffer of FFT spectra and mid magnitudes
+    std::array<std::vector<Complex>, winFrames> ringSpecL, ringSpecR;
+    std::array<std::vector<float>, winFrames> ringMagMid;
+    for (size_t r = 0; r < winFrames; ++r) {
+        ringSpecL[r].assign(fftSize, Complex(0.0f, 0.0f));
+        ringSpecR[r].assign(fftSize, Complex(0.0f, 0.0f));
+        ringMagMid[r].assign(bins, 0.0f);
+    }
+
+    auto computeFrameIntoSlot = [&](size_t frameIdx, size_t slot) {
+        const size_t start = frameIdx * hopSize;
         for (size_t i = 0; i < fftSize; ++i) {
             const size_t idx = start + i;
             const float l = (idx < N) ? mix.left[idx] : 0.0f;
             const float r = (idx < N) ? mix.right[idx] : 0.0f;
-            specL[f][i] = Complex(l * win[i], 0.0f);
-            specR[f][i] = Complex(r * win[i], 0.0f);
+            ringSpecL[slot][i] = Complex(l * win[i], 0.0f);
+            ringSpecR[slot][i] = Complex(r * win[i], 0.0f);
         }
-        fft(specL[f], false);
-        fft(specR[f], false);
+        fft(ringSpecL[slot], false);
+        fft(ringSpecR[slot], false);
         for (size_t k = 0; k < bins; ++k) {
-            const Complex mid = 0.5f * (specL[f][k] + specR[f][k]);
-            magMid[f][k] = std::abs(mid);
+            ringMagMid[slot][k] = std::abs(0.5f * (ringSpecL[slot][k] + ringSpecR[slot][k]));
         }
+    };
+
+    // Pre-fill frames 0 .. min(timeRadius, numFrames - 1)
+    for (size_t f = 0; f < numFrames && f <= static_cast<size_t>(timeRadius); ++f) {
+        computeFrameIntoSlot(f, f % winFrames);
     }
 
-    // HPSS Masks + Spectral Vocal/Bass heuristics
-    const float binHz = static_cast<float>(mix.sampleRate) / static_cast<float>(fftSize);
-    constexpr int timeRadius = 4;
-    constexpr int freqRadius = 4;
+    std::vector<Complex> vocL(fftSize), vocR(fftSize), drmL(fftSize), drmR(fftSize);
+    std::vector<Complex> basL(fftSize), basR(fftSize), othL(fftSize), othR(fftSize);
     std::vector<float> scratch;
+    scratch.reserve(winFrames);
 
-    std::vector<std::vector<Complex>> vocL(numFrames, std::vector<Complex>(fftSize));
-    std::vector<std::vector<Complex>> vocR(numFrames, std::vector<Complex>(fftSize));
-    std::vector<std::vector<Complex>> drmL(numFrames, std::vector<Complex>(fftSize));
-    std::vector<std::vector<Complex>> drmR(numFrames, std::vector<Complex>(fftSize));
-    std::vector<std::vector<Complex>> basL(numFrames, std::vector<Complex>(fftSize));
-    std::vector<std::vector<Complex>> basR(numFrames, std::vector<Complex>(fftSize));
-    std::vector<std::vector<Complex>> othL(numFrames, std::vector<Complex>(fftSize));
-    std::vector<std::vector<Complex>> othR(numFrames, std::vector<Complex>(fftSize));
+    auto overlapAdd = [&](std::vector<Complex>& sL, std::vector<Complex>& sR, StereoBuffer& dest, size_t startSample) {
+        fft(sL, true);
+        fft(sR, true);
+        const size_t limit = std::min(fftSize, N - std::min(N, startSample));
+        for (size_t i = 0; i < limit; ++i) {
+            const size_t idx = startSample + i;
+            dest.left[idx] += sL[i].real() * win[i] * normFactor;
+            dest.right[idx] += sR[i].real() * win[i] * normFactor;
+        }
+    };
 
     for (size_t f = 0; f < numFrames; ++f) {
+        const size_t ahead = f + timeRadius;
+        if (ahead < numFrames && f > 0) {
+            computeFrameIntoSlot(ahead, ahead % winFrames);
+        }
+
+        const size_t centerSlot = f % winFrames;
+        const size_t minF = (f > static_cast<size_t>(timeRadius)) ? (f - timeRadius) : 0;
+        const size_t maxF = std::min(numFrames - 1, f + timeRadius);
+
         for (size_t k = 0; k < bins; ++k) {
             const float freq = static_cast<float>(k) * binHz;
 
-            // Harmonic (median along time)
             scratch.clear();
-            for (int dt = -timeRadius; dt <= timeRadius; ++dt) {
-                const int tf = std::clamp<int>(static_cast<int>(f) + dt, 0, static_cast<int>(numFrames - 1));
-                scratch.push_back(magMid[tf][k]);
+            for (size_t tf = minF; tf <= maxF; ++tf) {
+                scratch.push_back(ringMagMid[tf % winFrames][k]);
             }
             const float H = medianOfWindow(scratch);
 
-            // Percussive (median along frequency)
             scratch.clear();
             for (int df = -freqRadius; df <= freqRadius; ++df) {
                 const int kf = std::clamp<int>(static_cast<int>(k) + df, 0, static_cast<int>(bins - 1));
-                scratch.push_back(magMid[f][kf]);
+                scratch.push_back(ringMagMid[centerSlot][kf]);
             }
             const float P = medianOfWindow(scratch);
 
@@ -124,9 +147,8 @@ StemOutputs StemSplitter::split4Stems(const StereoBuffer& mix) {
             const float mHarm = (H * H) / hpSum;
             const float mPerc = (P * P) / hpSum;
 
-            // Mid/Side center prominence for vocals
-            const Complex L = specL[f][k];
-            const Complex R = specR[f][k];
+            const Complex L = ringSpecL[centerSlot][k];
+            const Complex R = ringSpecR[centerSlot][k];
             const float midMag = std::abs(L + R);
             const float sideMag = std::abs(L - R);
             const float centerRatio = midMag / (midMag + sideMag + 1e-9f);
@@ -142,10 +164,10 @@ StemOutputs StemSplitter::split4Stems(const StereoBuffer& mix) {
             mBass /= norm; mVocal /= norm; mDrums /= norm; mOther /= norm;
 
             auto assignBin = [&](size_t idx, Complex cl, Complex cr) {
-                vocL[f][idx] = cl * mVocal; vocR[f][idx] = cr * mVocal;
-                drmL[f][idx] = cl * mDrums; drmR[f][idx] = cr * mDrums;
-                basL[f][idx] = cl * mBass;  basR[f][idx] = cr * mBass;
-                othL[f][idx] = cl * mOther; othR[f][idx] = cr * mOther;
+                vocL[idx] = cl * mVocal; vocR[idx] = cr * mVocal;
+                drmL[idx] = cl * mDrums; drmR[idx] = cr * mDrums;
+                basL[idx] = cl * mBass;  basR[idx] = cr * mBass;
+                othL[idx] = cl * mOther; othR[idx] = cr * mOther;
             };
 
             assignBin(k, L, R);
@@ -153,28 +175,13 @@ StemOutputs StemSplitter::split4Stems(const StereoBuffer& mix) {
                 assignBin(fftSize - k, std::conj(L), std::conj(R));
             }
         }
+
+        const size_t startSample = f * hopSize;
+        overlapAdd(vocL, vocR, out.vocals, startSample);
+        overlapAdd(drmL, drmR, out.drums, startSample);
+        overlapAdd(basL, basR, out.bass, startSample);
+        overlapAdd(othL, othR, out.other, startSample);
     }
-
-    auto overlapAdd = [&](std::vector<std::vector<Complex>>& sL, std::vector<std::vector<Complex>>& sR, StereoBuffer& dest) {
-        const float normFactor = 2.0f / 3.0f; // Hann window at 75% overlap
-        for (size_t f = 0; f < numFrames; ++f) {
-            fft(sL[f], true);
-            fft(sR[f], true);
-            const size_t start = f * hopSize;
-            for (size_t i = 0; i < fftSize; ++i) {
-                const size_t idx = start + i;
-                if (idx < N) {
-                    dest.left[idx] += sL[f][i].real() * win[i] * normFactor;
-                    dest.right[idx] += sR[f][i].real() * win[i] * normFactor;
-                }
-            }
-        }
-    };
-
-    overlapAdd(vocL, vocR, out.vocals);
-    overlapAdd(drmL, drmR, out.drums);
-    overlapAdd(basL, basR, out.bass);
-    overlapAdd(othL, othR, out.other);
 
     return out;
 }

@@ -120,13 +120,14 @@ struct RotaryKnobView: View {
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundColor(DrAudioTheme.textPrimary)
             }
-            .frame(width: 56, height: 56)
-            .gesture(
-                DragGesture(minimumDistance: 2)
+            .frame(width: 60, height: 60)
+            .contentShape(Rectangle())
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 0)
                     .onChanged { gesture in
                         if dragStartValue == nil { dragStartValue = value }
                         let span = range.upperBound - range.lowerBound
-                        let delta = Float(-gesture.translation.height / 140.0) * span
+                        let delta = Float((-gesture.translation.height + gesture.translation.width * 0.5) / 160.0) * span
                         value = min(range.upperBound, max(range.lowerBound, (dragStartValue ?? value) + delta))
                     }
                     .onEnded { _ in dragStartValue = nil }

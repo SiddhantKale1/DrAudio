@@ -143,10 +143,18 @@ enum MediaImportService {
     }
 
     static func importFromPhotosPicker(_ item: PhotosPickerItem, destinationDirectory: URL) async -> ImportedAudioResult? {
-        guard let picked = try? await item.loadTransferable(type: PickedVideoTransferable.self) else {
-            return nil
+        if let picked = try? await item.loadTransferable(type: PickedVideoTransferable.self) {
+            defer { try? FileManager.default.removeItem(at: picked.url) }
+            if let res = await convertToStudioWav(sourceURL: picked.url, destinationDirectory: destinationDirectory) {
+                return res
+            }
         }
-        defer { try? FileManager.default.removeItem(at: picked.url) }
-        return await convertToStudioWav(sourceURL: picked.url, destinationDirectory: destinationDirectory)
+        if let rawData = try? await item.loadTransferable(type: Data.self) {
+            let tmpURL = FileManager.default.temporaryDirectory.appendingPathComponent("gallery_raw_\(UUID().uuidString.prefix(8)).mov")
+            try? rawData.write(to: tmpURL)
+            defer { try? FileManager.default.removeItem(at: tmpURL) }
+            return await convertToStudioWav(sourceURL: tmpURL, destinationDirectory: destinationDirectory)
+        }
+        return nil
     }
 }

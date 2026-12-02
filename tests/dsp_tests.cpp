@@ -235,6 +235,22 @@ void testCBridgeMidiDrumAndPitchShift() {
     assert(reloaded24.frameCount() == trimmed.frameCount());
     std::remove(wav24.c_str());
     std::cout << "[PASS] De-Esser, Silence Trimmer & 24-bit WAV\n";
+
+    // Multi-second streaming StemSplitter verification (3 seconds @ 48 kHz = ~282 hops)
+    StereoBuffer longMix;
+    longMix.sampleRate = sr;
+    longMix.resize(48000 * 3);
+    for (size_t i = 0; i < longMix.frameCount(); ++i) {
+        float t = static_cast<float>(i) / static_cast<float>(sr);
+        float s = 0.35f * std::sin(kTwoPi * 90.0f * t) + 0.35f * std::sin(kTwoPi * 440.0f * t);
+        longMix.left[i] = s;
+        longMix.right[i] = s;
+    }
+    StemOutputs longStems = StemSplitter::split4Stems(longMix);
+    assert(longStems.vocals.frameCount() == longMix.frameCount());
+    assert(rmsOf(longStems.bass.left) > 0.05f);
+    assert(rmsOf(longStems.vocals.left) > 0.05f);
+    std::cout << "[PASS] Streaming StemSplitter (3s multi-hop)\n";
 }
 
 } // namespace

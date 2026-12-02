@@ -698,19 +698,31 @@ struct StudioView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 clipActionChip("Split", icon: "scissors") {
-                    pushUndo()
                     var orig = project.tracks[trackIndex].audioClips[clipIndex]
-                    let splitOffset = max(0.25, orig.durationSec * 0.5)
+                    let effDur = orig.durationSec / Double(max(0.5, orig.playbackRate))
+                    guard effDur > 0.35 else { return }
+                    pushUndo()
+
+                    let playheadRel = audioEngine.playheadSeconds - orig.startTimeSec
+                    let usePlayhead = (playheadRel > 0.15 && playheadRel < effDur - 0.15)
+                    let splitTimelineSec = usePlayhead ? playheadRel : (effDur * 0.5)
+                    let splitSourceSec = splitTimelineSec * Double(max(0.5, orig.playbackRate))
+
                     var second = orig
                     second.id = UUID()
                     second.name = "\(orig.name) (2)"
-                    second.startTimeSec += splitOffset
-                    second.sourceOffsetSec += splitOffset
-                    second.durationSec = max(0.25, orig.durationSec - splitOffset)
-                    orig.durationSec = splitOffset
+                    second.startTimeSec += splitTimelineSec
+                    second.sourceOffsetSec += splitSourceSec
+                    second.durationSec = max(0.2, orig.durationSec - splitSourceSec)
+                    orig.durationSec = max(0.2, splitSourceSec)
+
                     project.tracks[trackIndex].audioClips[clipIndex] = orig
                     project.tracks[trackIndex].audioClips.insert(second, at: clipIndex + 1)
+                    selectedClipId = second.id
                     projectStore.saveProject(project)
+                    if audioEngine.isPlaying {
+                        audioEngine.startPlayback(project: project, store: projectStore)
+                    }
                 }
 
                 clipActionChip("Trim/Move", icon: "slider.horizontal.3") {
@@ -1130,7 +1142,21 @@ struct StudioView: View {
             }
         case .fxRack(let id):
             if let idx = project.tracks.firstIndex(where: { $0.id == id }) {
-                FXRackEditorView(fx: $project.tracks[idx].fx, autoPitch: $project.tracks[idx].autoPitch)
+                FXRackEditorView(
+                    fx: $project.tracks[idx].fx,
+                    autoPitch: $project.tracks[idx].autoPitch,
+                    onPreviewTrack: {
+                        audioEngine.previewTrackWithAutoPitchAB(
+                            track: project.tracks[idx],
+                            project: project,
+                            store: projectStore,
+                            bypassAutoPitch: false
+                        )
+                    },
+                    onApplyChanges: {
+                        projectStore.saveProject(project)
+                    }
+                )
             }
         case .instrument(let id):
             if let idx = project.tracks.firstIndex(where: { $0.id == id }) {
